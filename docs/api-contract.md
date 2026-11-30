@@ -260,6 +260,8 @@ Idempotency-Key: checkout-550e8400-e29b-41d4-a716-446655440000
 
 Ошибки: 404 `CART_NOT_FOUND` / `OFFER_NOT_FOUND`, 409 `CART_ALREADY_CHECKED_OUT` / `OFFER_OUTDATED` / `OFFER_ALREADY_PROCESSED`, 422 `CART_IS_EMPTY`, 502 `POLICY_ISSUANCE_FAILED`.
 
+Повторный запрос с тем же `Idempotency-Key` не создаёт второй заказ: backend возвращает 200 OK с данными уже существующего заказа (не 409).
+
 ## 12. GET /api/v1/orders/{order_id}
 
 Ответ 200 OK — объект заказа со статусом и позициями.
