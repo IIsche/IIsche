@@ -221,3 +221,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Backend-1: магазин (backend/shop) ---
+# виртуальные окружения (любые имена, включая .venv-shop)
+.venv*/
+venv/
+env/
+
+# SQLite-базы: shop.db создаётся автоматически при старте приложения
+shop.db
+*.db
+*.db-journal
+*.sqlite3
+
+# окружение и локальные переменные
+.env
+.env.*
+
+# uvicorn / логи
+*.log
