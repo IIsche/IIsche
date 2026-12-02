@@ -1,4 +1,6 @@
+# Agent graph (backend/agent)
 langgraph>=0.2
 pydantic>=2.7
-fastapi>=0.110
-pytest>=8.0
+
+# Tests (tests/unit, pytest.ini)
+pytest>=8.0,<9

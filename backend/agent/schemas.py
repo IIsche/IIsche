@@ -51,7 +51,7 @@ class ProductItem(BaseModel):
     product_id: str
     name: str
     category: str
-    price: float = Field(ge=0)
+    price: int = Field(ge=0, description="Цена в рублях, целое число (см. data-model.md)")
     attributes: dict[str, Any] = Field(default_factory=dict)
     risk_factors: list[str] = Field(default_factory=list)
 
@@ -96,7 +96,7 @@ class ProductRef(BaseModel):
     id: str
     name: str
     category: Optional[str] = None
-    price: Optional[float] = Field(default=None, ge=0)
+    price: Optional[int] = Field(default=None, ge=0, description="Цена в рублях, целое число")
 
 
 class InsuranceProductRef(BaseModel):
@@ -146,8 +146,8 @@ class Offer(BaseModel):
 
     id: str
     insurance_product_id: str
-    premium: float = Field(ge=0)
-    coverage_amount: float = Field(ge=0)
+    premium: int = Field(ge=0, description="Премия в рублях, целое число")
+    coverage_amount: int = Field(ge=0, description="Страховая сумма в рублях, целое число")
     coverage_period_days: int = Field(gt=0)
     terms_version: str
 
@@ -157,7 +157,7 @@ class InsuredItem(BaseModel):
 
     product_id: str
     name: str
-    price: float = Field(ge=0)
+    price: int = Field(ge=0, description="Цена в рублях, целое число")
 
 
 class Customer(BaseModel):
