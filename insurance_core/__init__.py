@@ -22,8 +22,10 @@ from .policy_registry import (
     RegistryError,
 )
 from .risk_codes import canonical_risk_code, clause_for
+from .simulator import BatchReport, SimulationOut, load_cases, run_batch
 
 __all__ = [
+    "BatchReport",
     "ClaimCreate",
     "ClaimList",
     "ClaimOut",
@@ -38,6 +40,7 @@ __all__ = [
     "PolicyRegistry",
     "PolicySnapshot",
     "RegistryError",
+    "SimulationOut",
     "Step",
     "WearSpec",
     "amount_to_rub",
@@ -46,5 +49,7 @@ __all__ = [
     "clause_for",
     "event_rules_from_coverage_rules",
     "full_months",
+    "load_cases",
     "round2",
+    "run_batch",
 ]
