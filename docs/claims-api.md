@@ -1,7 +1,7 @@
 # Claims API и реестр полисов
 
 **Роль:** Backend‑2 (страховое ядро) · **Статус:** реализовано
-**Модули:** `insurance_core/policy_registry.py`, `insurance_core/claims_api.py`
+**Модули:** `insurance_core/policy_registry.py`, `insurance_core/claims_api.py`, `insurance_core/simulator.py`
 **Запуск:** `python claims_service.py` (по умолчанию `claims.sqlite3` в корне; путь переопределяется `CLAIMS_DB_PATH`).
 
 Контур принимает полисы с неизменяемым снимком условий, хранит их в SQLite и рассматривает заявления тем же калькулятором `calculate_payout`, что и harness на 40 событий. LLM в расчёте не участвует.
@@ -128,6 +128,68 @@
 
 `{"status": "ok"}`.
 
+## Симулятор событий
+
+### POST `/api/v1/simulator/events`
+
+Просчитывает событие по полису **без сохранения заявления** — для админки/демо и проверки «что будет, если».
+
+```json
+{
+  "policy_id": "policy-001",
+  "risk_code": "FALL",
+  "occurred_at": "2026-06-01T12:00:00+05:00",
+  "damage_amount": "10000.00"
+}
+```
+
+Ответ `200`:
+
+```json
+{
+  "policy_id": "policy-001",
+  "risk_code": "FALL",
+  "occurred_at": "2026-06-01T12:00:00+05:00",
+  "damage_amount": "10000.00",
+  "verdict": "payout",
+  "amount": "8000.00",
+  "amount_rub": 8000,
+  "reason_code": null,
+  "clause_id": "COVERAGE-1",
+  "clause_code": "2.1",
+  "citation": "П. 2.1",
+  "clause_text": "П. 2.1: Повреждение устройства в результате падения с высоты",
+  "terms_version": "1.0.0",
+  "breakdown": [{"step": "wear", "formula": "...", "value": "10000.00"}]
+}
+```
+
+Ошибки те же, что у `POST /claims`: `404 POLICY_NOT_FOUND`, `409 POLICY_NOT_ACTIVE`, `422 INVALID_CLAIM`.
+
+### POST `/api/v1/simulator/batch`
+
+Прогоняет 40 утверждённых кейсов (`tests/harness/test_cases.json`) и возвращает метрики ТЗ 7.1/7.3/7.4:
+
+```json
+{
+  "total": 40,
+  "verdict_correct": 40,
+  "verdict_accuracy": 1.0,
+  "payout_cases": 20,
+  "amount_exact": 20,
+  "calc_accuracy": 1.0,
+  "denials_without_clause": 0,
+  "gates": {
+    "verdict_accuracy_ge_0_9": true,
+    "calc_accuracy_eq_1": true,
+    "denials_without_clause_eq_0": true
+  },
+  "failures": []
+}
+```
+
+Путь к набору переопределяется `SIMULATION_CASES_PATH`; битый файл → `500 SIMULATION_CASES_INVALID`, отсутствие → `500 SIMULATION_CASES_NOT_FOUND`.
+
 ## Ошибки
 
 Единый объект:
@@ -136,7 +198,7 @@
 {"code": "POLICY_NOT_FOUND", "message": "Полис policy-001 не найден", "details": {}}
 ```
 
-Коды: `VALIDATION_ERROR`, `POLICY_NOT_FOUND`, `POLICY_ALREADY_EXISTS`, `POLICY_NOT_ACTIVE`, `INVALID_TERMS`, `INVALID_CLAIM`, `CLAIM_NOT_FOUND`.
+Коды: `VALIDATION_ERROR`, `POLICY_NOT_FOUND`, `POLICY_ALREADY_EXISTS`, `POLICY_NOT_ACTIVE`, `INVALID_TERMS`, `INVALID_CLAIM`, `CLAIM_NOT_FOUND`, `SIMULATION_CASES_NOT_FOUND`, `SIMULATION_CASES_INVALID`.
 
 ## Хранение
 
@@ -154,3 +216,5 @@ python tests/harness/run_tests.py --report report.json
 
 `tests/unit/test_policy_registry.py` — создание/чтение/иммутабельность снимка, ошибки реестра.
 `tests/unit/test_claims_api.py` — полный цикл выплаты, отказ по исключению, `EXCLUSION-0`, 404/409/422.
+`tests/unit/test_simulator_api.py` — симулятор без сохранения, batch 40 кейсов и gates.
+`tests/harness/run_tests.py` — CLI-обёртка над `insurance_core.simulator.run_batch` с записью `report.json`.
