@@ -30,6 +30,15 @@ from .policy_registry import (
     PolicyRegistry,
     RegistryError,
 )
+from .rules import load_rules
+from .simulator import (
+    DEFAULT_CASES_PATH,
+    BatchReport,
+    SimulationOut,
+    load_cases,
+    run_batch,
+)
+
 router = APIRouter(tags=["claims"])
 
 _REGISTRY_STATUS = {
@@ -161,6 +170,69 @@ def list_claims(
         raise _not_found(policy_id)
     items = registry.list_claims(policy_id)
     return ClaimList(policy_id=policy_id, items=items, total=len(items))
+
+
+@router.post("/simulator/events", response_model=SimulationOut)
+def simulate_event(
+    payload: ClaimCreate,
+    registry: PolicyRegistry = Depends(get_registry),
+) -> SimulationOut:
+    """Просчитать событие по полису без сохранения заявления."""
+    policy = registry.get_policy(payload.policy_id)
+    if policy is None:
+        raise _not_found(payload.policy_id)
+    if policy.status != "issued":
+        raise ClaimsApiError(
+            409,
+            "POLICY_NOT_ACTIVE",
+            f"Полис {payload.policy_id} в статусе {policy.status}, симуляция невозможна",
+        )
+
+    snapshot = registry.get_policy_snapshot(payload.policy_id)
+    rules = registry.get_event_rules(payload.policy_id)
+    if snapshot is None or rules is None:
+        raise _not_found(payload.policy_id)
+
+    event = EventClaim(
+        event_code=payload.risk_code,
+        event_date=payload.occurred_at.date(),
+        damage_amount=payload.damage_amount,
+    )
+    result = calculate_payout(snapshot, event, rules)
+    if result.error is not None:
+        raise _claim_error(result)
+    return SimulationOut.from_result(
+        payload.policy_id,
+        payload.risk_code,
+        payload.occurred_at,
+        payload.damage_amount,
+        result,
+    )
+
+
+@router.post("/simulator/batch", response_model=BatchReport)
+def run_simulation_batch() -> BatchReport:
+    """Прогнать 40 утверждённых кейсов и вернуть метрики/gates."""
+    cases_path = Path(os.environ.get("SIMULATION_CASES_PATH", str(DEFAULT_CASES_PATH)))
+    if not cases_path.exists():
+        raise ClaimsApiError(
+            500,
+            "SIMULATION_CASES_NOT_FOUND",
+            f"Набор кейсов не найден: {cases_path}",
+        )
+    try:
+        cases = load_cases(cases_path)
+    except Exception as exc:  # битый JSON/схема — ошибка конфигурации, не вердикт
+        raise ClaimsApiError(
+            500,
+            "SIMULATION_CASES_INVALID",
+            f"Не удалось загрузить кейсы: {exc}",
+        ) from exc
+    rules = load_rules()
+    return run_batch(
+        cases,
+        lambda case: calculate_payout(case.policy, case.event, rules),
+    )
 
 
 def install_error_handlers(app: FastAPI) -> None:
