@@ -20,12 +20,6 @@ def _validate_citations(
     Контракт: все clause_id из ответа должны быть в переданных coverage_rules;
     агент не может добавлять собственные пункты.
 
-    Дополнительные проверки:
-      - пустой clause_ids при непустых coverage_rules недопустим
-        (контракт: «агент не вернул пустой текст»);
-      - дубликаты запрещены — clause_ids по контракту это множество;
-      - защита от битых правил (нет KeyError при rule без clause_id).
-
     Возвращает список проблем (пустой = валидация пройдена):
       - "empty"          — clause_ids пуст, а coverage_rules нет;
       - "malformed_rule" — в coverage_rules есть правило без clause_id;
@@ -59,70 +53,74 @@ def _generate_explanation_summary(
     coverage_rules: list[dict[str, Any]],
     max_items: int = 6,
 ) -> tuple[list[str], list[str]]:
-    """Генерирует summary с бюджетированием и приоритизацией.
+    """Генерирует summary со строгим лимитом ``max_items`` и приоритизацией.
 
-    Приоритет категорий:
-      1. exclusion — ВСЕГДА включаются полностью, вне бюджета.
-         Пропуск исключения = риск, что клиент купит полис и не узнает,
-         что именно не покрывается. Критично для страхования.
-      2. limit — включаются из бюджета (первыми).
-      3. coverage — получают оставшийся бюджет.
+    Приоритет (при жёстком лимите ``len(summary) <= max_items``):
 
-    Каждое правило выводится отдельной строкой-предложением (без склейки
-    через запятую). ``max_items`` — бюджет для limit + coverage;
-    исключения не расходуют бюджет.
+      1. exclusion — первыми, самые критичные для безопасности покупателя
+         (пропуск исключения = клиент не узнает, что не покрывается).
+      2. limit     — вторыми.
+      3. coverage  — последними (меньше риск «сюрприза»).
 
-    Возвращает (summary, clause_ids), где clause_ids — ВСЕ переданные
-    идентификаторы (нужны для валидации на backend).
+    Каждое правило — отдельная строка-предложение с префиксом
+    («Не покрывается:», «Ограничение:», «Покрытие:»).
+
+    ВНИМАНИЕ (trade-off): если в ``coverage_rules`` больше ``max_items``
+    правил типа ``exclusion``, часть исключений не попадёт в summary из-за
+    жёсткого лимита контракта. В реальных данных rule_base.xlsx исключений
+    ровно 6 при max_items=6 — все помещаются, но для limit/coverage места
+    уже не остаётся. Если backend увеличит число исключений или снизит
+    лимит — потребуется пересмотр приоритета на уровне контракта.
+
+    Возвращает ``(summary, clause_ids)``, где ``clause_ids`` — ВСЕ
+    переданные идентификаторы (для валидации на backend).
     """
     if max_items < 0:
         max_items = 0
 
-    by_type: dict[str, list[dict[str, Any]]] = {}
+    by_type: dict[str, list[dict[str, Any]]] = {
+        "exclusion": [],
+        "limit": [],
+        "coverage": [],
+    }
     clause_ids: list[str] = []
 
     for rule in coverage_rules:
-        by_type.setdefault(rule.get("type", "coverage"), []).append(rule)
+        rule_type = rule.get("type", "coverage")
+        by_type.setdefault(rule_type, []).append(rule)
         clause_ids.append(rule["clause_id"])
 
     summary: list[str] = []
 
-    # 1. Исключения: ВСЕ, всегда, вне бюджета
-    for rule in by_type.get("exclusion", []):
+    # 1. Исключения — первыми, в порядке поступления
+    for rule in by_type["exclusion"]:
+        if len(summary) >= max_items:
+            break
         summary.append(f"Не покрывается: {rule['text']}")
 
-    # 2. Ограничения: из бюджета
-    budget = max_items
-    for rule in by_type.get("limit", []):
-        if budget <= 0:
+    # 2. Ограничения — следующие
+    for rule in by_type["limit"]:
+        if len(summary) >= max_items:
             break
         summary.append(f"Ограничение: {rule['text']}")
-        budget -= 1
 
-    # 3. Покрытия: из оставшегося бюджета
-    for rule in by_type.get("coverage", []):
-        if budget <= 0:
+    # 3. Покрытия — на оставшееся место
+    for rule in by_type["coverage"]:
+        if len(summary) >= max_items:
             break
         summary.append(f"Покрытие: {rule['text']}")
-        budget -= 1
 
     return summary, clause_ids
 
 
 def explain_coverage(state: AgentState) -> dict:
-    """Узел POST /v1/explain-coverage (объяснение покрытия).
-
-    Валидация цитат — часть контракта: если генератор (сегодня —
-    детерминированный шаблон, завтра — LLM) вернёт выдуманный clause_id,
-    узел обязан отдать INVALID_RESPONSE_SCHEMA. Ветка достижима и покрыта
-    интеграционным тестом test_explain_coverage_catches_hallucinated_citation.
-    """
+    """Узел POST /v1/explain-coverage (объяснение покрытия)."""
     req = state["validated"]
 
     # Нормализуем Pydantic-модели в словари ОДИН раз (фикс TypeError)
     rules_as_dicts = [rule.model_dump() for rule in req.coverage_rules]
 
-    # Генерация объяснения (сегодня — детерминированно, завтра — LLM)
+    # Генерация объяснения (детерминированно; при замене на LLM — та же защита ниже)
     summary, clause_ids = _generate_explanation_summary(rules_as_dicts)
 
     # Валидация цитат: возвращает список проблем (пустой = ок)
