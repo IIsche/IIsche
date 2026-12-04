@@ -4,19 +4,36 @@ FastAPI + SQLite по утверждённым контрактам: `docs/api-c
 `docs/data-model.md` v1.0, `docs/agent-contract.md` (Agent API v1).
 Задачи бэклога: B1-06 … B1-15 (среда–четверг первой недели).
 
-## Структура
+## Структура проекта
 
 ```
-backend/shop/            API магазина (пакет)
-  main.py                FastAPI-приложение, маршруты /api/v1 (13 эндпоинтов)
-  models.py              Таблицы: Product, InsuranceProduct, CoverageRule,
-                         Cart, CartItem, InsuranceOffer, Order, OrderItem, Policy
-  seed.py                10 товаров, страховой продукт, 14 правил покрытия
-  services/              Бизнес-логика: catalog, cart, insurance, orders
-  agent_client.py        Клиент ИИ-агента (3 операции, timeout 10 с)
-  errors.py              Единый формат ошибки {code, message, details}
-agent_stub/              Заглушка ИИ-агента (core.py + HTTP-обёртка app.py)
-tests/shop/              30 автотестов: test_wednesday.py, test_thursday.py
+backend/shop/                 API магазина (пакет)
+  main.py                     FastAPI-приложение и 13 маршрутов /api/v1;
+                              create_app(settings) — фабрика, без глобального app
+  models.py                   9 таблиц SQLAlchemy по docs/data-model.md
+                              (Product … Policy)
+  schemas.py                  Pydantic-схемы запросов (валидация входа)
+  errors.py                   Единый формат ошибки {code, message, details},
+                              обработчики исключений + логирование 500
+  config.py                   Настройки (env), tz контура UTC+5
+  db.py                       Подключение к SQLite (create_engine, сессии)
+  seed.py                     Стартовое наполнение (см. ниже про захардкоженность)
+  agent_client.py             Клиент ИИ-агента: 3 операции, timeout 10 с,
+                              идемпотентность выпуска по operation_id
+  services/
+    catalog.py                Каталог: список/карточка товара, правила покрытия
+    cart.py                   Корзина: позиции, суммы, cart_snapshot_hash
+    insurance.py              Оффер (премия 3%), объяснение покрытия,
+                              валидация ответов агента (clause_ids и др.)
+    orders.py                 Checkout (идемпотентность), выпуск полиса
+agent_stub/                   Заглушка ИИ-агента (отдельный сервис, порт 8100)
+  core.py                     Детерминированная логика 3 операций Agent API v1
+  app.py                      HTTP-обёртка FastAPI поверх core.py
+tests/shop/
+  conftest.py                 Фикстуры: приложение с временной БД + заглушка
+  test_wednesday.py           Каталог, корзина, оффер, checkout (18 тестов)
+  test_thursday.py            Интеграция с агентом (12 тестов)
+docs/backend-progress-wed-thu.md  Итоги дней, план пятницы, эстафета команде
 ```
 
 ## Запуск
@@ -27,11 +44,16 @@ pip install -r requirements-shop.txt
 # 1) заглушка агента (пока нет реального сервиса агента)
 python -m uvicorn agent_stub.app:app --port 8100
 
-# 2) магазин
-python -m uvicorn backend.shop.main:app --port 8000
+# 2) магазин (фабрика: приложение не создаётся при импорте модуля)
+python -m uvicorn backend.shop.main:create_app --factory --port 8000
 ```
 
 Swagger: http://127.0.0.1:8000/docs
+
+Запускать из **корня репозитория**: пакеты `backend` и `agent_stub` должны
+быть доступны в `PYTHONPATH`. Для режима `asgi://stub` (встроенная заглушка
+без поднятия сервиса) это обязательно — клиент агента импортирует
+`agent_stub.core` лениво, при недоступности пакета получите ImportError.
 
 ### Переменные окружения
 
@@ -49,6 +71,10 @@ Swagger: http://127.0.0.1:8000/docs
 pytest tests/shop -q        # 30 тестов
 ```
 
+Тесты создают временную SQLite на каждый тест (изоляция). ~10 секунд на
+прогон — для MVP допустимо; если станет медленно, перейти на фикстуру
+`scope="session"` + транзакции с rollback.
+
 ## Ключевые решения
 
 - Премия и суммы заказа считает backend детерминированно (ADR-3):
@@ -62,6 +88,22 @@ pytest tests/shop -q        # 30 тестов
 - Агент никогда не определяет цену и не придумывает пункты: backend
   валидирует `clause_ids` (строгое подмножество переданных правил) и выбор
   продукта (существует, активен, покрывает категории корзины).
+
+## Известные ограничения и техдолг (по ревью PR #3)
+
+- **Seed-данные захардкожены** в `backend/shop/seed.py`: 10 товаров и 14
+  правил покрытия. Для изменения каталога или правил правьте этот файл
+  (для MVP допустимо; внешние источники данных — за рамками MVP).
+- **SQLite — однопоточный режим для MVP** (см. ADR-6 в docs/architecture.md);
+  для продакшена — PostgreSQL.
+- **Swagger заглушки агента отключён** (`docs_url=None` в `agent_stub/app.py`)
+  — осознанно: эталон контракта зафиксирован в docs/agent-contract.md,
+  для отладки можно включить обратно.
+- **`services/orders.checkout` возвращает `(payload, status)`** — контроллер
+  формирует JSONResponse с нужным кодом (200 при идемпотентном повторе,
+  201 при создании). Нестандартно, но читаемо; рефакторинг — по желанию.
+- Заглушка агента отдаёт даты в **UTC**, магазин — в tz контура (UTC+5);
+  оба формата ISO 8601 с tz, сравнивайте как datetime, а не строки.
 
 ## Тестовые хуки заглушки агента
 
