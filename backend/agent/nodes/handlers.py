@@ -6,19 +6,68 @@
 
 from __future__ import annotations
 
-from typing import Any
+import json
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Any, Iterator
 
 from backend.agent.state import AgentState
 
+
+# ---------------------------------------------------------------------------
+# SQLite для идемпотентности issue_policy
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def _db() -> Iterator[sqlite3.Connection]:
+    """Соединение с SQLite + инициализация таблиц + коммит.
+
+    Путь читается из env-переменной AGENT_DB_PATH при каждом вызове —
+    это позволяет тестам подменять БД через monkeypatch.setenv.
+
+    timeouts=5.0 — при блокировке таблицы ждём до 5 с, потом sqlite3.Error.
+    """
+    path = os.environ.get("AGENT_DB_PATH", "agent.sqlite")
+    conn = sqlite3.connect(path, timeout=5.0)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS issued_policies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                operation_id TEXT UNIQUE NOT NULL,
+                response_json TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS policy_counter (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                value INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute("INSERT OR IGNORE INTO policy_counter (id, value) VALUES (1, 0)")
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# explain_coverage: валидация цитат и генерация summary
+# ---------------------------------------------------------------------------
 
 def _validate_citations(
     clause_ids: list[str],
     coverage_rules: list[dict[str, Any]],
 ) -> list[str]:
     """Валидация цитат по контракту Agent API v1 (Операция 2).
-
-    Контракт: все clause_id из ответа должны быть в переданных coverage_rules;
-    агент не может добавлять собственные пункты.
 
     Возвращает список проблем (пустой = валидация пройдена):
       - "empty"          — clause_ids пуст, а coverage_rules нет;
@@ -55,25 +104,16 @@ def _generate_explanation_summary(
 ) -> tuple[list[str], list[str]]:
     """Генерирует summary со строгим лимитом ``max_items`` и приоритизацией.
 
-    Приоритет (при жёстком лимите ``len(summary) <= max_items``):
+    Приоритет: exclusion -> limit -> coverage. Жёсткий лимит
+    ``len(summary) <= max_items``. Каждое правило — отдельная строка.
 
-      1. exclusion — первыми, самые критичные для безопасности покупателя
-         (пропуск исключения = клиент не узнает, что не покрывается).
-      2. limit     — вторыми.
-      3. coverage  — последними (меньше риск «сюрприза»).
+    ВНИМАНИЕ (trade-off): если в coverage_rules больше max_items исключений,
+    часть из них не попадёт в summary из-за лимита контракта. На реальных
+    данных rule_base.xlsx (6 исключений) при max_items=6 в summary попадут
+    только исключения — ни limit, ни coverage не будут показаны.
 
-    Каждое правило — отдельная строка-предложение с префиксом
-    («Не покрывается:», «Ограничение:», «Покрытие:»).
-
-    ВНИМАНИЕ (trade-off): если в ``coverage_rules`` больше ``max_items``
-    правил типа ``exclusion``, часть исключений не попадёт в summary из-за
-    жёсткого лимита контракта. В реальных данных rule_base.xlsx исключений
-    ровно 6 при max_items=6 — все помещаются, но для limit/coverage места
-    уже не остаётся. Если backend увеличит число исключений или снизит
-    лимит — потребуется пересмотр приоритета на уровне контракта.
-
-    Возвращает ``(summary, clause_ids)``, где ``clause_ids`` — ВСЕ
-    переданные идентификаторы (для валидации на backend).
+    Возвращает (summary, clause_ids), где clause_ids — ВСЕ переданные
+    идентификаторы (для валидации на backend).
     """
     if max_items < 0:
         max_items = 0
@@ -92,19 +132,16 @@ def _generate_explanation_summary(
 
     summary: list[str] = []
 
-    # 1. Исключения — первыми, в порядке поступления
     for rule in by_type["exclusion"]:
         if len(summary) >= max_items:
             break
         summary.append(f"Не покрывается: {rule['text']}")
 
-    # 2. Ограничения — следующие
     for rule in by_type["limit"]:
         if len(summary) >= max_items:
             break
         summary.append(f"Ограничение: {rule['text']}")
 
-    # 3. Покрытия — на оставшееся место
     for rule in by_type["coverage"]:
         if len(summary) >= max_items:
             break
@@ -113,6 +150,10 @@ def _generate_explanation_summary(
     return summary, clause_ids
 
 
+# ---------------------------------------------------------------------------
+# Узлы-обработчики
+# ---------------------------------------------------------------------------
+
 def explain_coverage(state: AgentState) -> dict:
     """Узел POST /v1/explain-coverage (объяснение покрытия)."""
     req = state["validated"]
@@ -120,10 +161,8 @@ def explain_coverage(state: AgentState) -> dict:
     # Нормализуем Pydantic-модели в словари ОДИН раз (фикс TypeError)
     rules_as_dicts = [rule.model_dump() for rule in req.coverage_rules]
 
-    # Генерация объяснения (детерминированно; при замене на LLM — та же защита ниже)
     summary, clause_ids = _generate_explanation_summary(rules_as_dicts)
 
-    # Валидация цитат: возвращает список проблем (пустой = ок)
     problems = _validate_citations(clause_ids, rules_as_dicts)
     if problems:
         return {
@@ -131,10 +170,7 @@ def explain_coverage(state: AgentState) -> dict:
                 "request_id": req.request_id,
                 "error": {
                     "code": "INVALID_RESPONSE_SCHEMA",
-                    "message": (
-                        "Валидация цитат не пройдена: "
-                        + "; ".join(problems)
-                    ),
+                    "message": "Валидация цитат не пройдена: " + "; ".join(problems),
                 },
             }
         }
@@ -151,26 +187,139 @@ def explain_coverage(state: AgentState) -> dict:
 
 
 def recommend_policy(state: AgentState) -> dict:
-    """Узел POST /v1/recommend-policy (подбор продукта). TODO: логика агента."""
+    """Узел POST /v1/recommend-policy (детерминированный подбор продукта).
+
+    Логика: пересекаем категории товаров из `items` с `applicable_categories`
+    доступных продуктов. Берём первый подходящий (детерминированный порядок
+    — как в запросе от backend). Объяснение (`reason`) собираем из названий
+    товаров, категорий и рисков.
+
+    Когда придёт LLM — заменяем тело на вызов модели с tool calling, но
+    форма ответа (`Recommendation`) остаётся той же.
+    """
     req = state["validated"]
+
+    item_categories = {item.category for item in req.items}
+    item_risks = sorted({risk for item in req.items for risk in item.risk_factors})
+    item_names = [item.name for item in req.items]
+
+    chosen = None
+    for product in req.available_insurance_products:
+        if item_categories & set(product.applicable_categories):
+            chosen = product
+            break
+
+    if chosen is None:
+        reason = (
+            f"Для товаров ({', '.join(item_names)}) нет подходящего страхового "
+            f"продукта: ни один из доступных продуктов не покрывает категории "
+            f"{', '.join(sorted(item_categories))}."
+        )
+        return {
+            "response": {
+                "request_id": req.request_id,
+                "recommendation": {
+                    "insurance_product_id": "",
+                    "reason": reason,
+                    "applicable": False,
+                },
+            }
+        }
+
+    risk_str = ", ".join(item_risks) if item_risks else "не указаны"
+    reason = (
+        f"Товары ({', '.join(item_names)}) относятся к категориям "
+        f"{', '.join(sorted(item_categories))}; продукт «{chosen.name}» "
+        f"применим к этим категориям и покрывает риски: {risk_str}."
+    )
+
     return {
         "response": {
             "request_id": req.request_id,
-            "recommendation": None,  # stub: заполнит модуль подбора
+            "recommendation": {
+                "insurance_product_id": chosen.id,
+                "reason": reason,
+                "applicable": True,
+            },
         }
     }
 
 
 def issue_policy(state: AgentState) -> dict:
-    """Узел POST /v1/issue-policy (выпуск полиса, идемпотентность). TODO."""
+    """Узел POST /v1/issue-policy (выпуск полиса с идемпотентностью).
+
+    Контракт:
+      - повтор с тем же `operation_id` не создаёт второй полис — возвращаем
+        сохранённый ответ;
+      - timeout ≠ отказ: всегда явно возвращаем `issued` либо `failed`;
+      - backend сохраняет фактический результат.
+
+    Идемпотентность: UNIQUE-констрейнт на operation_id. При гонке двух
+    параллельных запросов выигрывает один INSERT, второй ловит IntegrityError
+    и читает сохранённый ответ. Счётчик номеров — отдельная таблица
+    policy_counter с атомарным UPDATE.
+    """
     req = state["validated"]
-    return {
-        "response": {
-            "request_id": req.request_id,
-            "operation_id": req.operation_id,
-            "result": None,  # stub: заполнит модуль выпуска
+
+    try:
+        with _db() as conn:
+            # Fast path: уже выпускали — возвращаем сохранённый ответ
+            row = conn.execute(
+                "SELECT response_json FROM issued_policies WHERE operation_id = ?",
+                (req.operation_id,),
+            ).fetchone()
+            if row:
+                return {"response": json.loads(row[0])}
+
+            # Атомарный инкремент счётчика
+            conn.execute("UPDATE policy_counter SET value = value + 1 WHERE id = 1")
+            next_num = conn.execute(
+                "SELECT value FROM policy_counter WHERE id = 1"
+            ).fetchone()[0]
+
+            year = datetime.now(timezone.utc).year
+            policy_number = f"POL-{year}-{next_num:06d}"
+            issued_at = datetime.now(timezone.utc).isoformat()
+
+            response = {
+                "request_id": req.request_id,
+                "operation_id": req.operation_id,
+                "result": {
+                    "status": "issued",
+                    "policy_number": policy_number,
+                    "issued_at": issued_at,
+                },
+            }
+
+            try:
+                conn.execute(
+                    "INSERT INTO issued_policies (operation_id, response_json) "
+                    "VALUES (?, ?)",
+                    (req.operation_id, json.dumps(response, ensure_ascii=False)),
+                )
+            except sqlite3.IntegrityError:
+                # Гонка: другой запрос успел первым — читаем его ответ
+                row = conn.execute(
+                    "SELECT response_json FROM issued_policies WHERE operation_id = ?",
+                    (req.operation_id,),
+                ).fetchone()
+                return {"response": json.loads(row[0])}
+
+            return {"response": response}
+
+    except sqlite3.Error as exc:
+        # Явный failed вместо timeout/500 — контракт требует issued или failed
+        return {
+            "response": {
+                "request_id": req.request_id,
+                "operation_id": req.operation_id,
+                "result": {
+                    "status": "failed",
+                    "error_code": "POLICY_ISSUANCE_FAILED",
+                    "message": f"Ошибка сохранения полиса: {exc}",
+                },
+            }
         }
-    }
 
 
 def error_handler(state: AgentState) -> dict:
