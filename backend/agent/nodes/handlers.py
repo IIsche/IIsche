@@ -2,6 +2,10 @@
 
 Каждый узел получает AgentState с уже валидированным `validated` и
 возвращает dict с полем `response` — итоговый JSON по контракту.
+
+Все узлы-обработчики обёрнуты в try/except: при любой неожиданной ошибке
+возвращается контрактный JSON с INTERNAL_ERROR, а не исключение.
+Это гарантирует «герметичность» графа — он всегда отдаёт response.
 """
 
 from __future__ import annotations
@@ -9,9 +13,10 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Iterator
+from typing import Any
 
 from backend.agent.state import AgentState
 
@@ -21,13 +26,11 @@ from backend.agent.state import AgentState
 # ---------------------------------------------------------------------------
 
 @contextmanager
-def _db() -> Iterator[sqlite3.Connection]:
+def _db() -> Generator[sqlite3.Connection]:
     """Соединение с SQLite + инициализация таблиц + коммит.
 
     Путь читается из env-переменной AGENT_DB_PATH при каждом вызове —
     это позволяет тестам подменять БД через monkeypatch.setenv.
-
-    timeouts=5.0 — при блокировке таблицы ждём до 5 с, потом sqlite3.Error.
     """
     path = os.environ.get("AGENT_DB_PATH", "agent.sqlite")
     conn = sqlite3.connect(path, timeout=5.0)
@@ -102,15 +105,10 @@ def _generate_explanation_summary(
     coverage_rules: list[dict[str, Any]],
     max_items: int = 6,
 ) -> tuple[list[str], list[str]]:
-    """Генерирует summary со строгим лимитом ``max_items`` и приоритизацией.
+    """Генерирует summary со строгим лимитом max_items и приоритизацией.
 
     Приоритет: exclusion -> limit -> coverage. Жёсткий лимит
     ``len(summary) <= max_items``. Каждое правило — отдельная строка.
-
-    ВНИМАНИЕ (trade-off): если в coverage_rules больше max_items исключений,
-    часть из них не попадёт в summary из-за лимита контракта. На реальных
-    данных rule_base.xlsx (6 исключений) при max_items=6 в summary попадут
-    только исключения — ни limit, ни coverage не будут показаны.
 
     Возвращает (summary, clause_ids), где clause_ids — ВСЕ переданные
     идентификаторы (для валидации на backend).
@@ -151,119 +149,117 @@ def _generate_explanation_summary(
 
 
 # ---------------------------------------------------------------------------
+# Хелпер: контрактная ошибка из исключения
+# ---------------------------------------------------------------------------
+
+def _internal_error(state: AgentState, exc: Exception, where: str) -> dict:
+    """Собирает контрактный ответ-ошибку для try/except в узлах."""
+    return {
+        "response": {
+            "request_id": state.get("request_id"),
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": f"{where}: {type(exc).__name__}: {exc}",
+            },
+        }
+    }
+
+
+# ---------------------------------------------------------------------------
 # Узлы-обработчики
 # ---------------------------------------------------------------------------
 
 def explain_coverage(state: AgentState) -> dict:
     """Узел POST /v1/explain-coverage (объяснение покрытия)."""
-    req = state["validated"]
+    try:
+        req = state["validated"]
+        rules_as_dicts = [rule.model_dump() for rule in req.coverage_rules]
+        summary, clause_ids = _generate_explanation_summary(rules_as_dicts)
 
-    # Нормализуем Pydantic-модели в словари ОДИН раз (фикс TypeError)
-    rules_as_dicts = [rule.model_dump() for rule in req.coverage_rules]
+        problems = _validate_citations(clause_ids, rules_as_dicts)
+        if problems:
+            return {
+                "response": {
+                    "request_id": req.request_id,
+                    "error": {
+                        "code": "INVALID_RESPONSE_SCHEMA",
+                        "message": "Валидация цитат не пройдена: " + "; ".join(problems),
+                    },
+                }
+            }
 
-    summary, clause_ids = _generate_explanation_summary(rules_as_dicts)
-
-    problems = _validate_citations(clause_ids, rules_as_dicts)
-    if problems:
         return {
             "response": {
                 "request_id": req.request_id,
-                "error": {
-                    "code": "INVALID_RESPONSE_SCHEMA",
-                    "message": "Валидация цитат не пройдена: " + "; ".join(problems),
+                "explanation": {
+                    "summary": summary,
+                    "clause_ids": clause_ids,
                 },
             }
         }
-
-    return {
-        "response": {
-            "request_id": req.request_id,
-            "explanation": {
-                "summary": summary,
-                "clause_ids": clause_ids,
-            },
-        }
-    }
+    except Exception as exc:  # noqa: BLE001 — «герметичность» узла
+        return _internal_error(state, exc, "explain_coverage")
 
 
 def recommend_policy(state: AgentState) -> dict:
-    """Узел POST /v1/recommend-policy (детерминированный подбор продукта).
+    """Узел POST /v1/recommend-policy (детерминированный подбор продукта)."""
+    try:
+        req = state["validated"]
 
-    Логика: пересекаем категории товаров из `items` с `applicable_categories`
-    доступных продуктов. Берём первый подходящий (детерминированный порядок
-    — как в запросе от backend). Объяснение (`reason`) собираем из названий
-    товаров, категорий и рисков.
+        item_categories = {item.category for item in req.items}
+        item_risks = sorted({risk for item in req.items for risk in item.risk_factors})
+        item_names = [item.name for item in req.items]
 
-    Когда придёт LLM — заменяем тело на вызов модели с tool calling, но
-    форма ответа (`Recommendation`) остаётся той же.
-    """
-    req = state["validated"]
+        chosen = None
+        for product in req.available_insurance_products:
+            if item_categories & set(product.applicable_categories):
+                chosen = product
+                break
 
-    item_categories = {item.category for item in req.items}
-    item_risks = sorted({risk for item in req.items for risk in item.risk_factors})
-    item_names = [item.name for item in req.items]
+        if chosen is None:
+            reason = (
+                f"Для товаров ({', '.join(item_names)}) нет подходящего страхового "
+                f"продукта: ни один из доступных продуктов не покрывает категории "
+                f"{', '.join(sorted(item_categories))}."
+            )
+            return {
+                "response": {
+                    "request_id": req.request_id,
+                    "recommendation": {
+                        "insurance_product_id": "",
+                        "reason": reason,
+                        "applicable": False,
+                    },
+                }
+            }
 
-    chosen = None
-    for product in req.available_insurance_products:
-        if item_categories & set(product.applicable_categories):
-            chosen = product
-            break
-
-    if chosen is None:
+        risk_str = ", ".join(item_risks) if item_risks else "не указаны"
         reason = (
-            f"Для товаров ({', '.join(item_names)}) нет подходящего страхового "
-            f"продукта: ни один из доступных продуктов не покрывает категории "
-            f"{', '.join(sorted(item_categories))}."
+            f"Товары ({', '.join(item_names)}) относятся к категориям "
+            f"{', '.join(sorted(item_categories))}; продукт «{chosen.name}» "
+            f"применим к этим категориям и покрывает риски: {risk_str}."
         )
+
         return {
             "response": {
                 "request_id": req.request_id,
                 "recommendation": {
-                    "insurance_product_id": "",
+                    "insurance_product_id": chosen.id,
                     "reason": reason,
-                    "applicable": False,
+                    "applicable": True,
                 },
             }
         }
-
-    risk_str = ", ".join(item_risks) if item_risks else "не указаны"
-    reason = (
-        f"Товары ({', '.join(item_names)}) относятся к категориям "
-        f"{', '.join(sorted(item_categories))}; продукт «{chosen.name}» "
-        f"применим к этим категориям и покрывает риски: {risk_str}."
-    )
-
-    return {
-        "response": {
-            "request_id": req.request_id,
-            "recommendation": {
-                "insurance_product_id": chosen.id,
-                "reason": reason,
-                "applicable": True,
-            },
-        }
-    }
+    except Exception as exc:  # noqa: BLE001 — «герметичность» узла
+        return _internal_error(state, exc, "recommend_policy")
 
 
 def issue_policy(state: AgentState) -> dict:
-    """Узел POST /v1/issue-policy (выпуск полиса с идемпотентностью).
-
-    Контракт:
-      - повтор с тем же `operation_id` не создаёт второй полис — возвращаем
-        сохранённый ответ;
-      - timeout ≠ отказ: всегда явно возвращаем `issued` либо `failed`;
-      - backend сохраняет фактический результат.
-
-    Идемпотентность: UNIQUE-констрейнт на operation_id. При гонке двух
-    параллельных запросов выигрывает один INSERT, второй ловит IntegrityError
-    и читает сохранённый ответ. Счётчик номеров — отдельная таблица
-    policy_counter с атомарным UPDATE.
-    """
-    req = state["validated"]
-
+    """Узел POST /v1/issue-policy (выпуск полиса с идемпотентностью)."""
     try:
+        req = state["validated"]
+
         with _db() as conn:
-            # Fast path: уже выпускали — возвращаем сохранённый ответ
             row = conn.execute(
                 "SELECT response_json FROM issued_policies WHERE operation_id = ?",
                 (req.operation_id,),
@@ -271,7 +267,6 @@ def issue_policy(state: AgentState) -> dict:
             if row:
                 return {"response": json.loads(row[0])}
 
-            # Атомарный инкремент счётчика
             conn.execute("UPDATE policy_counter SET value = value + 1 WHERE id = 1")
             next_num = conn.execute(
                 "SELECT value FROM policy_counter WHERE id = 1"
@@ -308,11 +303,12 @@ def issue_policy(state: AgentState) -> dict:
             return {"response": response}
 
     except sqlite3.Error as exc:
-        # Явный failed вместо timeout/500 — контракт требует issued или failed
+        # Ошибка БД — честный failed (не 500)
         return {
             "response": {
-                "request_id": req.request_id,
-                "operation_id": req.operation_id,
+                "request_id": state.get("request_id"),
+                "operation_id": (state.get("validated").operation_id
+                                 if state.get("validated") else None),
                 "result": {
                     "status": "failed",
                     "error_code": "POLICY_ISSUANCE_FAILED",
@@ -320,10 +316,16 @@ def issue_policy(state: AgentState) -> dict:
                 },
             }
         }
+    except Exception as exc:  # noqa: BLE001 — «герметичность» узла
+        return _internal_error(state, exc, "issue_policy")
 
 
 def error_handler(state: AgentState) -> dict:
-    """Служебный узел: конвертирует validation_error в контрактный ответ."""
+    """Служебный узел: конвертирует validation_error в контрактный ответ.
+
+    Защитный узел — сам по себе не содержит рискованных операций,
+    поэтому без try/except.
+    """
     err = state.get("validation_error") or {
         "code": "INVALID_RESPONSE_SCHEMA",
         "message": "Неизвестная ошибка маршрутизации",
