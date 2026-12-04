@@ -30,7 +30,7 @@ Harness покрывает и вердикт (покрытие/франшиза/
 ## 3. Структура файлов
 
 ```
-backend/insurance_core/
+insurance_core/
   models.py               # контракты Спецификации § 3
   risk_codes.py           # утверждённые risk_code + кириллические алиасы, clause_id
   rules.py                # загрузчик xlsx → EventRule
@@ -38,6 +38,10 @@ backend/insurance_core/
   rules_export.json       # коммитимый экспорт базы правил (воспроизводимость)
   config.py               # дефолты § 8
   payout_calculator.py    # реализация
+  policy_registry.py      # реестр полисов/условий/заявлений (SQLite)
+  simulator.py            # симулятор событий + run_batch и метрики
+  claims_api.py           # FastAPI: полисы, условия, заявки, simulator
+claims_service.py         # точка входа uvicorn
 tests/
   conftest.py             # фабрики и хелперы (§ 8)
   unit/
@@ -47,6 +51,9 @@ tests/
     test_errors.py        # слой 4: валидация (коды ошибок Спецификации § 7)
     test_clauses.py       # слой 5: аудит цитат (ТЗ 7.3)
     test_contract_compat.py # слой 6: CoverageRule, EXCLUSION-0, terms_version, алиасы
+    test_policy_registry.py # реестр: создание/чтение/иммутабельность условий
+    test_claims_api.py    # API: выплата, отказ, EXCLUSION-0, 404/409/422
+    test_simulator_api.py # симулятор + batch 40 кейсов + gates
   harness/
     test_cases.json       # 40 событий, общий с командой (§ 7)
     run_tests.py          # раннер, метрики, gates, отчёт (§ 7)
@@ -163,6 +170,8 @@ python tests/harness/run_tests.py \
 ```
 
 CI: оба шага обязательны; падение любого gate блокирует merge. Отчёт `report.json` прикладывается к демо‑защите MVP как доказательство метрик.
+
+Тот же прогон доступен из API: `POST /api/v1/simulator/batch` вызывает `insurance_core.simulator.run_batch` в процессе и возвращает те же метрики/gates (кнопка админки «Прогнать 40 тестов»). Одиночное событие — `POST /api/v1/simulator/events` (без сохранения заявления).
 
 ## 10. Sanity‑проверка самого harness (mutation check)
 
