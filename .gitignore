@@ -25,3 +25,7 @@ report.json
 # Environment secrets
 .env
 .env.*
+
+# Databases
+
+*.sqlite
