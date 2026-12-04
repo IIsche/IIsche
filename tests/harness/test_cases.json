@@ -1,0 +1,1242 @@
+[
+  {
+    "id": "T-01",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-01",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FALL",
+      "event_date": "2026-07-20",
+      "damage_amount": "20000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "15500.00",
+      "reason_code": null,
+      "clause_code": "2.1",
+      "clause_id": "COVERAGE-1"
+    }
+  },
+  {
+    "id": "T-02",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-02",
+      "item_price": "30000.00",
+      "sum_insured": "30000.00",
+      "purchase_date": "2026-05-10",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FALL",
+      "event_date": "2026-05-20",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "7500.00",
+      "reason_code": null,
+      "clause_code": "2.1",
+      "clause_id": "COVERAGE-1"
+    }
+  },
+  {
+    "id": "T-03",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-03",
+      "item_price": "40000.00",
+      "sum_insured": "40000.00",
+      "purchase_date": "2025-06-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FALL",
+      "event_date": "2026-06-15",
+      "damage_amount": "40000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "25740.00",
+      "reason_code": null,
+      "clause_code": "2.1",
+      "clause_id": "COVERAGE-1"
+    }
+  },
+  {
+    "id": "T-04",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-04",
+      "item_price": "20000.00",
+      "sum_insured": "20000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "percent",
+        "value": "0.10"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FALL",
+      "event_date": "2026-01-01",
+      "damage_amount": "20000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "14000.00",
+      "reason_code": null,
+      "clause_code": "2.1",
+      "clause_id": "COVERAGE-1"
+    }
+  },
+  {
+    "id": "T-05",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-05",
+      "item_price": "8000.00",
+      "sum_insured": "8000.00",
+      "purchase_date": "2026-03-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "LIQUID",
+      "event_date": "2026-03-10",
+      "damage_amount": "3000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "1600.00",
+      "reason_code": null,
+      "clause_code": "2.2",
+      "clause_id": "COVERAGE-2"
+    }
+  },
+  {
+    "id": "T-06",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-06",
+      "item_price": "50000.00",
+      "sum_insured": "50000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "LIQUID",
+      "event_date": "2026-01-10",
+      "damage_amount": "20000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "13500.00",
+      "reason_code": null,
+      "clause_code": "2.2",
+      "clause_id": "COVERAGE-2"
+    }
+  },
+  {
+    "id": "T-07",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-07",
+      "item_price": "25000.00",
+      "sum_insured": "25000.00",
+      "purchase_date": "2024-10-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "LIQUID",
+      "event_date": "2026-06-01",
+      "damage_amount": "25000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "11750.00",
+      "reason_code": null,
+      "clause_code": "2.2",
+      "clause_id": "COVERAGE-2"
+    }
+  },
+  {
+    "id": "T-08",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-08",
+      "item_price": "20000.00",
+      "sum_insured": "20000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "MECHANICAL",
+      "event_date": "2026-01-10",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "5500.00",
+      "reason_code": null,
+      "clause_code": "2.3",
+      "clause_id": "COVERAGE-3"
+    }
+  },
+  {
+    "id": "T-09",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-09",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "MECHANICAL",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "30000.00",
+      "reason_code": null,
+      "clause_code": "2.3",
+      "clause_id": "COVERAGE-3"
+    }
+  },
+  {
+    "id": "T-10",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-10",
+      "item_price": "15000.00",
+      "sum_insured": "15000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "MECHANICAL",
+      "event_date": "2026-01-10",
+      "damage_amount": "15000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "8500.00",
+      "reason_code": null,
+      "clause_code": "2.3",
+      "clause_id": "COVERAGE-3"
+    }
+  },
+  {
+    "id": "T-11",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-11",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "THEFT_HOME",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "50000.00",
+      "reason_code": null,
+      "clause_code": "2.4",
+      "clause_id": "COVERAGE-4"
+    }
+  },
+  {
+    "id": "T-12",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-12",
+      "item_price": "30000.00",
+      "sum_insured": "30000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "THEFT_HOME",
+      "event_date": "2026-01-10",
+      "damage_amount": "30000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "29500.00",
+      "reason_code": null,
+      "clause_code": "2.4",
+      "clause_id": "COVERAGE-4"
+    }
+  },
+  {
+    "id": "T-13",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-13",
+      "item_price": "60000.00",
+      "sum_insured": "30000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "THEFT_HOME",
+      "event_date": "2026-01-01",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "29500.00",
+      "reason_code": null,
+      "clause_code": "2.4",
+      "clause_id": "COVERAGE-4"
+    }
+  },
+  {
+    "id": "T-14",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-14",
+      "item_price": "80000.00",
+      "sum_insured": "80000.00",
+      "purchase_date": "2024-01-10",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "THEFT_HOME",
+      "event_date": "2026-01-10",
+      "damage_amount": "80000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "50000.00",
+      "reason_code": null,
+      "clause_code": "2.4",
+      "clause_id": "COVERAGE-4"
+    }
+  },
+  {
+    "id": "T-15",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-15",
+      "item_price": "50000.00",
+      "sum_insured": "50000.00",
+      "purchase_date": "2021-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FIRE",
+      "event_date": "2026-01-01",
+      "damage_amount": "50000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "9500.00",
+      "reason_code": null,
+      "clause_code": "2.5",
+      "clause_id": "COVERAGE-5"
+    }
+  },
+  {
+    "id": "T-16",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-16",
+      "item_price": "40000.00",
+      "sum_insured": "40000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FIRE",
+      "event_date": "2026-01-10",
+      "damage_amount": "40000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "39500.00",
+      "reason_code": null,
+      "clause_code": "2.5",
+      "clause_id": "COVERAGE-5"
+    }
+  },
+  {
+    "id": "T-17",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-17",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FIRE",
+      "event_date": "2026-01-10",
+      "damage_amount": "500.01"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "0.01",
+      "reason_code": null,
+      "clause_code": "2.5",
+      "clause_id": "COVERAGE-5"
+    }
+  },
+  {
+    "id": "T-18",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-18",
+      "item_price": "45000.00",
+      "sum_insured": "45000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "POWER_SURGE",
+      "event_date": "2026-11-01",
+      "damage_amount": "45000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "28187.50",
+      "reason_code": null,
+      "clause_code": "2.6",
+      "clause_id": "COVERAGE-6"
+    }
+  },
+  {
+    "id": "T-19",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-19",
+      "item_price": "20000.00",
+      "sum_insured": "20000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "POWER_SURGE",
+      "event_date": "2026-01-10",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "7000.00",
+      "reason_code": null,
+      "clause_code": "2.6",
+      "clause_id": "COVERAGE-6"
+    }
+  },
+  {
+    "id": "T-20",
+    "kind": "payout",
+    "policy": {
+      "policy_id": "P-T-20",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "0.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "POWER_SURGE",
+      "event_date": "2026-01-01",
+      "damage_amount": "10.10"
+    },
+    "expected": {
+      "verdict": "payout",
+      "amount": "7.58",
+      "reason_code": null,
+      "clause_code": "2.6",
+      "clause_id": "COVERAGE-6"
+    }
+  },
+  {
+    "id": "T-21",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-21",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "THEFT_STREET",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.4",
+      "clause_id": "EXCLUSION-7"
+    }
+  },
+  {
+    "id": "T-22",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-22",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "THEFT_STREET",
+      "event_date": "2026-07-20",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.4",
+      "clause_id": "EXCLUSION-7"
+    }
+  },
+  {
+    "id": "T-23",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-23",
+      "item_price": "25000.00",
+      "sum_insured": "25000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "THEFT_STREET",
+      "event_date": "2026-07-20",
+      "damage_amount": "25000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.4",
+      "clause_id": "EXCLUSION-7"
+    }
+  },
+  {
+    "id": "T-24",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-24",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "LOSS",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.5",
+      "clause_id": "EXCLUSION-8"
+    }
+  },
+  {
+    "id": "T-25",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-25",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "LOSS",
+      "event_date": "2026-07-20",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.5",
+      "clause_id": "EXCLUSION-8"
+    }
+  },
+  {
+    "id": "T-26",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-26",
+      "item_price": "25000.00",
+      "sum_insured": "25000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "LOSS",
+      "event_date": "2026-07-20",
+      "damage_amount": "25000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.5",
+      "clause_id": "EXCLUSION-8"
+    }
+  },
+  {
+    "id": "T-27",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-27",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "WEAR",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.6",
+      "clause_id": "EXCLUSION-9"
+    }
+  },
+  {
+    "id": "T-28",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-28",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "WEAR",
+      "event_date": "2026-07-20",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.6",
+      "clause_id": "EXCLUSION-9"
+    }
+  },
+  {
+    "id": "T-29",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-29",
+      "item_price": "25000.00",
+      "sum_insured": "25000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "WEAR",
+      "event_date": "2026-07-20",
+      "damage_amount": "25000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.6",
+      "clause_id": "EXCLUSION-9"
+    }
+  },
+  {
+    "id": "T-30",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-30",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "SOFTWARE",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.7",
+      "clause_id": "EXCLUSION-10"
+    }
+  },
+  {
+    "id": "T-31",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-31",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "SOFTWARE",
+      "event_date": "2026-07-20",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.7",
+      "clause_id": "EXCLUSION-10"
+    }
+  },
+  {
+    "id": "T-32",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-32",
+      "item_price": "25000.00",
+      "sum_insured": "25000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "SOFTWARE",
+      "event_date": "2026-07-20",
+      "damage_amount": "25000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.7",
+      "clause_id": "EXCLUSION-10"
+    }
+  },
+  {
+    "id": "T-33",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-33",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "NEGLIGENCE",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.8",
+      "clause_id": "EXCLUSION-11"
+    }
+  },
+  {
+    "id": "T-34",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-34",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "NEGLIGENCE",
+      "event_date": "2026-07-20",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.8",
+      "clause_id": "EXCLUSION-11"
+    }
+  },
+  {
+    "id": "T-35",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-35",
+      "item_price": "25000.00",
+      "sum_insured": "25000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "NEGLIGENCE",
+      "event_date": "2026-07-20",
+      "damage_amount": "25000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.8",
+      "clause_id": "EXCLUSION-11"
+    }
+  },
+  {
+    "id": "T-36",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-36",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "INTENT",
+      "event_date": "2026-07-20",
+      "damage_amount": "60000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.9",
+      "clause_id": "EXCLUSION-12"
+    }
+  },
+  {
+    "id": "T-37",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-37",
+      "item_price": "10000.00",
+      "sum_insured": "10000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "INTENT",
+      "event_date": "2026-07-20",
+      "damage_amount": "10000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.9",
+      "clause_id": "EXCLUSION-12"
+    }
+  },
+  {
+    "id": "T-38",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-38",
+      "item_price": "25000.00",
+      "sum_insured": "25000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "INTENT",
+      "event_date": "2026-07-20",
+      "damage_amount": "25000.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "not_covered",
+      "clause_code": "3.9",
+      "clause_id": "EXCLUSION-12"
+    }
+  },
+  {
+    "id": "T-39",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-39",
+      "item_price": "3000.00",
+      "sum_insured": "3000.00",
+      "purchase_date": "2026-06-01",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "MECHANICAL",
+      "event_date": "2026-06-01",
+      "damage_amount": "600.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "below_franchise",
+      "clause_code": "4.1",
+      "clause_id": "FRANCHISE-1"
+    }
+  },
+  {
+    "id": "T-40",
+    "kind": "denial",
+    "policy": {
+      "policy_id": "P-T-40",
+      "item_price": "60000.00",
+      "sum_insured": "60000.00",
+      "purchase_date": "2026-01-15",
+      "franchise": {
+        "type": "fixed",
+        "value": "500.00"
+      },
+      "wear": {
+        "rate_per_month": "0.015",
+        "min_residual": "0.20"
+      },
+      "terms_version": "1.0.0"
+    },
+    "event": {
+      "code": "FALL",
+      "event_date": "2026-07-20",
+      "damage_amount": "0.00"
+    },
+    "expected": {
+      "verdict": "denial",
+      "amount": "0.00",
+      "reason_code": "zero_loss",
+      "clause_code": "4.2",
+      "clause_id": "ZERO-LOSS-1"
+    }
+  }
+]
