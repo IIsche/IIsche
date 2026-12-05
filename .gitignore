@@ -39,10 +39,11 @@ MANIFEST
 pip-log.txt
 pip-delete-this-directory.txt
 
-# Unit test / coverage reports
+# Test / coverage caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 htmlcov/
-.tox/
-.nox/
 .coverage
 .coverage.*
 .cache

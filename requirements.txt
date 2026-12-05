@@ -1,0 +1,13 @@
+# Agent graph (backend/agent)
+langgraph>=0.2
+pydantic>=2.7
+
+# HTTP API (future: backend/agent/api.py, FastAPI app serving the 3 endpoints)
+fastapi>=0.104
+uvicorn[standard]>=0.24
+
+# Config (.env loading for API keys / settings)
+python-dotenv>=1.0
+
+# Tests (tests/unit, pytest.ini)
+pytest>=8.0,<9
