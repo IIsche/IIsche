@@ -15,8 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from backend.insurance_core.risk_codes import canonical_risk_code  # noqa: E402
-from backend.insurance_core.rules import load_rules  # noqa: E402
+from insurance_core.risk_codes import canonical_risk_code  # noqa: E402
+from insurance_core.rules import load_rules  # noqa: E402
 from tests.factories import D, make_event, make_policy  # noqa: E402
 from tests.golden_data import GOLDEN  # noqa: E402
 from tests.unit.test_boundaries import BOUNDARIES  # noqa: E402

@@ -7,8 +7,8 @@
 from datetime import date
 from decimal import Decimal
 
-from backend.insurance_core.models import EventClaim, FranchiseSpec, PolicySnapshot, WearSpec
-from backend.insurance_core.payout_calculator import round2
+from insurance_core.models import EventClaim, FranchiseSpec, PolicySnapshot, WearSpec
+from insurance_core.payout_calculator import round2
 
 # Запиненные дефолты Спецификации § 8 (дублируются намеренно).
 PINNED_FRANCHISE = {"type": "fixed", "value": Decimal("500.00")}

@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from backend.insurance_core.payout_calculator import calculate_payout
+from insurance_core.payout_calculator import calculate_payout
 from tests.factories import D, assert_result, make_event, make_policy
 from tests.golden_data import GOLDEN
 
