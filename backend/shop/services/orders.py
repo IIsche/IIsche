@@ -19,7 +19,9 @@ from ..errors import (
 )
 from ..models import InsuranceOffer, Order, OrderItem, Policy
 from ..schemas import CheckoutRequest
+from insurance_core.policy_registry import PolicyRegistry
 from . import catalog
+from .claims_integration import ensure_policy_registered
 from .cart import (
     get_cart_items,
     items_total,
@@ -96,11 +98,19 @@ def policy_to_dict(policy: Policy) -> dict:
 
 
 def checkout(
-    session: Session, settings: Settings, agent: AgentClient, body: CheckoutRequest, idempotency_key: str
+    session: Session,
+    settings: Settings,
+    agent: AgentClient,
+    registry: PolicyRegistry,
+    body: CheckoutRequest,
+    idempotency_key: str,
 ) -> tuple[dict, int]:
     """Возвращает (response_body, http_status). 200 — повтор с тем же ключом."""
     existing = session.scalar(select(Order).where(Order.idempotency_key == idempotency_key))
     if existing is not None:
+        existing_policy = get_policy_by_order(session, existing.id)
+        if existing_policy is not None:
+            ensure_policy_registered(session, registry, existing, existing_policy)
         return {"order": order_to_dict(session, existing)}, 200
 
     from .cart import get_cart, get_cart_items
@@ -232,6 +242,7 @@ def checkout(
         policy.issued_at = result.get("issued_at") or now_tz().isoformat()
         order.status = "completed"
         session.commit()
+        ensure_policy_registered(session, registry, order, policy)
         return {"order": order_to_dict(session, order), "policy": policy_to_dict(policy)}, 201
 
     # Явный отказ агента (status == "failed")

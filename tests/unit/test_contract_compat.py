@@ -9,12 +9,12 @@ from datetime import date
 
 import pytest
 
-from backend.insurance_core.coverage_rules import (
+from insurance_core.coverage_rules import (
     CoverageRule,
     event_rules_from_coverage_rules,
 )
-from backend.insurance_core.payout_calculator import amount_to_rub, calculate_payout
-from backend.insurance_core.risk_codes import clause_for
+from insurance_core.payout_calculator import amount_to_rub, calculate_payout
+from insurance_core.risk_codes import clause_for
 from tests.factories import D, make_event, make_policy
 
 FIXED_0 = {"type": "fixed", "value": "0"}

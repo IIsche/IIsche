@@ -5,7 +5,7 @@ import random
 from datetime import date
 from decimal import Decimal
 
-from backend.insurance_core.payout_calculator import calculate_payout, round2
+from insurance_core.payout_calculator import calculate_payout, round2
 from tests.factories import D, make_event, make_policy
 
 CODES = ["FALL", "LIQUID", "MECHANICAL", "THEFT_HOME", "FIRE", "POWER_SURGE",

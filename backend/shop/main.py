@@ -2,11 +2,10 @@
 """FastAPI-приложение магазина: маршруты /api/v1 по docs/api-contract.md v1.2.
 
 Запуск:
-    uvicorn backend.shop.main:app --reload --port 8000
-или функция create_app() для тестов.
+    uvicorn backend.shop.main:create_app --factory --reload --port 8000
 
-Переменные окружения: SHOP_DATABASE_URL, AGENT_BASE_URL (по умолчанию
-http://127.0.0.1:8100; asgi://stub — встроенная заглушка агента),
+Переменные окружения: SHOP_DATABASE_URL, CLAIMS_DB_PATH, AGENT_BASE_URL
+(по умолчанию http://127.0.0.1:8100; asgi://stub — встроенная заглушка агента),
 AGENT_TIMEOUT_SECONDS, PREMIUM_PERCENT, OFFER_TTL_MINUTES.
 """
 from contextlib import asynccontextmanager
@@ -14,17 +13,32 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from insurance_core.claims_api import (
+    ClaimsApiError,
+    claims_router,
+    install_claims_error_handlers,
+    submit_claim,
+)
+from insurance_core.policy_registry import ClaimCreate, PolicyRegistry
 
 from .agent_client import AgentClient
-from .config import Settings
+from .config import Settings, now_tz
 from .db import Base, make_engine, make_session_factory
-from .errors import install_error_handlers, validation_error
-from .schemas import AddCartItemRequest, CheckoutRequest, PatchCartItemRequest
+from .errors import install_error_handlers, policy_not_found, validation_error
+from .schemas import (
+    AddCartItemRequest,
+    CheckoutRequest,
+    DemoClaimRequest,
+    PatchCartItemRequest,
+)
 from .seed import seed
 from .services import cart as cart_service
 from .services import catalog as catalog_service
 from .services import insurance as insurance_service
 from .services import orders as orders_service
+from .services.claims_integration import ensure_policy_registered
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -32,6 +46,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
     agent = AgentClient(settings.agent_base_url, settings.agent_timeout_seconds)
+    registry = PolicyRegistry(settings.claims_db_path)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -49,6 +64,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.agent = agent
+    app.state.registry = registry
 
     app.add_middleware(
         CORSMiddleware,
@@ -57,6 +73,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         allow_headers=["*"],
     )
     install_error_handlers(app)
+    install_claims_error_handlers(app)
+    app.include_router(claims_router, prefix="/api/v1")
 
     def get_session():
         with session_factory() as session:
@@ -142,9 +160,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not idempotency_key:
             raise validation_error("Отсутствует заголовок Idempotency-Key")
         payload, status = orders_service.checkout(
-            session, request.app.state.settings, agent, body, idempotency_key
+            session,
+            request.app.state.settings,
+            agent,
+            request.app.state.registry,
+            body,
+            idempotency_key,
         )
-        return JSONResponseWrapper(payload, status)
+        return JSONResponse(status_code=status, content=payload)
 
     # ---------- 12–13. заказ и полис ----------
     @app.get("/api/v1/orders/{order_id}", tags=["orders"])
@@ -157,13 +180,49 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         policy = orders_service.get_policy(session, policy_id)
         return {"policy": orders_service.policy_to_dict(policy)}
 
+    # ---------- 14. упрощённая демонстрация страхового события ----------
+    @app.post("/api/v1/demo/claim", status_code=201, tags=["demo", "claims"])
+    def demo_claim(
+        body: DemoClaimRequest,
+        request: Request,
+        session=Depends(get_session),
+    ):
+        order = orders_service.get_order(session, body.order_id)
+        policy = orders_service.get_policy_by_order(session, order.id)
+        if policy is None:
+            raise policy_not_found()
+        if policy.status != "issued":
+            raise ClaimsApiError(
+                409,
+                "POLICY_NOT_ACTIVE",
+                f"Полис {policy.id} в статусе {policy.status}, заявление не принимается",
+                {"order_id": order.id, "policy_id": policy.id},
+            )
+
+        registry = request.app.state.registry
+        # Повторная проверка также восстанавливает связь после прошлого сбоя sync.
+        ensure_policy_registered(session, registry, order, policy)
+        claim = submit_claim(
+            ClaimCreate(
+                policy_id=policy.id,
+                risk_code=body.risk_code,
+                occurred_at=body.occurred_at or now_tz(),
+                damage_amount=body.damage_amount,
+                description=body.description,
+            ),
+            registry,
+        )
+        claim_data = claim.model_dump(mode="json")
+        return {
+            "order_id": order.id,
+            "policy_id": policy.id,
+            "claim_id": claim.id,
+            "verdict": claim.verdict,
+            "amount": claim_data["amount"],
+            "amount_rub": claim.amount_rub,
+            "clause_id": claim.clause_id,
+            "citation": claim.citation,
+            "claim": claim_data,
+        }
+
     return app
-
-
-def JSONResponseWrapper(payload: dict, status_code: int):
-    from fastapi.responses import JSONResponse
-
-    return JSONResponse(status_code=status_code, content=payload)
-
-
-app = create_app()

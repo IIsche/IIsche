@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from backend.insurance_core.payout_calculator import calculate_payout
+from insurance_core.payout_calculator import calculate_payout
 from tests.factories import D, make_event, make_policy
 
 # Утверждённые risk_code (docs/data-model.md).

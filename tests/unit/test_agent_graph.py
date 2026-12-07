@@ -99,7 +99,15 @@ def test_graph_nodes_registered():
 @pytest.mark.parametrize("payload,key", [
     (RECOMMEND, "recommendation"), (EXPLAIN, "explanation"), (ISSUE, "result")
 ])
-def test_stub_nodes_return_request_id_and_placeholder(payload, key):
+def test_nodes_return_request_id_and_operation_result(payload, key, tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_DB_PATH", str(tmp_path / "agent.sqlite"))
     resp = run_agent(payload)
     assert resp["request_id"] == payload["request_id"]
-    assert key in resp and resp[key] is None
+    assert isinstance(resp.get(key), dict)
+
+
+def test_issue_policy_returns_issued_result(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_DB_PATH", str(tmp_path / "agent.sqlite"))
+    resp = run_agent(ISSUE)
+    assert resp["result"]["status"] == "issued"
+    assert resp["result"]["policy_number"].startswith("POL-")

@@ -39,7 +39,11 @@ from .simulator import (
     run_batch,
 )
 
-router = APIRouter(tags=["claims"])
+# Интеграционный роутер не содержит GET /health и GET /policies/{id}:
+# эти маршруты уже принадлежат магазину. Полный standalone API собирается ниже.
+claims_router = APIRouter(tags=["claims"])
+router = claims_router  # Обратная совместимость с документацией PR #7.
+standalone_router = APIRouter(tags=["claims"])
 
 _REGISTRY_STATUS = {
     "POLICY_ALREADY_EXISTS": 409,
@@ -74,7 +78,7 @@ def _claim_error(result) -> ClaimsApiError:
     )
 
 
-@router.get("/health")
+@standalone_router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
@@ -88,7 +92,7 @@ def create_policy(
     return registry.create_policy(payload)
 
 
-@router.get("/policies/{policy_id}", response_model=PolicyOut)
+@standalone_router.get("/policies/{policy_id}", response_model=PolicyOut)
 def get_policy(
     policy_id: str,
     registry: PolicyRegistry = Depends(get_registry),
@@ -235,8 +239,8 @@ def run_simulation_batch() -> BatchReport:
     )
 
 
-def install_error_handlers(app: FastAPI) -> None:
-    """Единый объект ошибки для реестра и claims-эндпоинтов."""
+def install_claims_error_handlers(app: FastAPI) -> None:
+    """Доменные ошибки claims; RequestValidationError обрабатывает host-приложение."""
 
     @app.exception_handler(ClaimsApiError)
     async def _claims_error(_request: Request, exc: ClaimsApiError) -> JSONResponse:
@@ -251,6 +255,11 @@ def install_error_handlers(app: FastAPI) -> None:
             status_code=_REGISTRY_STATUS.get(exc.code, 422),
             content={"code": exc.code, "message": exc.message, "details": exc.details},
         )
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    """Полный набор обработчиков для отдельного claims-приложения."""
+    install_claims_error_handlers(app)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -273,9 +282,17 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="Insurance claims API", version="1.0.0")
     resolved = db_path or os.environ.get("CLAIMS_DB_PATH")
     app.state.registry = PolicyRegistry(resolved) if resolved else PolicyRegistry()
-    app.include_router(router, prefix="/api/v1")
+    app.include_router(claims_router, prefix="/api/v1")
+    app.include_router(standalone_router, prefix="/api/v1")
     install_error_handlers(app)
     return app
 
 
-__all__ = ["router", "create_app", "install_error_handlers", "ClaimsApiError"]
+__all__ = [
+    "claims_router",
+    "router",
+    "create_app",
+    "install_claims_error_handlers",
+    "install_error_handlers",
+    "ClaimsApiError",
+]

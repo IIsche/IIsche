@@ -86,6 +86,15 @@ def policy_issuance_failed(details: dict | None = None) -> ApiError:
     return ApiError(502, "POLICY_ISSUANCE_FAILED", "Не удалось выпустить полис", details)
 
 
+def claims_sync_failed(details: dict | None = None) -> ApiError:
+    return ApiError(
+        500,
+        "CLAIMS_SYNC_FAILED",
+        "Полис выпущен, но не зарегистрирован в контуре страховых событий",
+        details,
+    )
+
+
 def internal_error() -> ApiError:
     return ApiError(500, "INTERNAL_ERROR", "Внутренняя ошибка сервера")
 
