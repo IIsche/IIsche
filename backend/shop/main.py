@@ -2,11 +2,10 @@
 """FastAPI-приложение магазина: маршруты /api/v1 по docs/api-contract.md v1.2.
 
 Запуск:
-    uvicorn backend.shop.main:app --reload --port 8000
-или функция create_app() для тестов.
+    uvicorn backend.shop.main:create_app --factory --reload --port 8000
 
-Переменные окружения: SHOP_DATABASE_URL, AGENT_BASE_URL (по умолчанию
-http://127.0.0.1:8100; asgi://stub — встроенная заглушка агента),
+Переменные окружения: SHOP_DATABASE_URL, CLAIMS_DB_PATH, AGENT_BASE_URL
+(по умолчанию http://127.0.0.1:8100; asgi://stub — встроенная заглушка агента),
 AGENT_TIMEOUT_SECONDS, PREMIUM_PERCENT, OFFER_TTL_MINUTES.
 """
 from contextlib import asynccontextmanager
@@ -14,6 +13,7 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from insurance_core.claims_api import (
     ClaimsApiError,
@@ -167,7 +167,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             body,
             idempotency_key,
         )
-        return JSONResponseWrapper(payload, status)
+        return JSONResponse(status_code=status, content=payload)
 
     # ---------- 12–13. заказ и полис ----------
     @app.get("/api/v1/orders/{order_id}", tags=["orders"])
@@ -226,12 +226,3 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         }
 
     return app
-
-
-def JSONResponseWrapper(payload: dict, status_code: int):
-    from fastapi.responses import JSONResponse
-
-    return JSONResponse(status_code=status_code, content=payload)
-
-
-app = create_app()
