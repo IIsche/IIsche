@@ -11,6 +11,8 @@ TZ = timezone(timedelta(hours=5))
 @dataclass
 class Settings:
     database_url: str = "sqlite:///./shop.db"
+    # Отдельная SQLite-база claims-контура: её схема policies отличается от shop.db.
+    claims_db_path: str = "claims.sqlite3"
     # URL ИИ-агента (Agent API v1). Специальное значение "asgi://stub"
     # включает встроенную заглушку агента (для демо и тестов без сети).
     agent_base_url: str = "http://127.0.0.1:8100"
@@ -24,6 +26,7 @@ class Settings:
     def from_env(cls) -> "Settings":
         return cls(
             database_url=os.getenv("SHOP_DATABASE_URL", cls.database_url),
+            claims_db_path=os.getenv("CLAIMS_DB_PATH", cls.claims_db_path),
             agent_base_url=os.getenv("AGENT_BASE_URL", cls.agent_base_url),
             agent_timeout_seconds=float(
                 os.getenv("AGENT_TIMEOUT_SECONDS", cls.agent_timeout_seconds)

@@ -15,6 +15,9 @@ from typing import Optional
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from insurance_core.claims_api import claims_router, install_claims_error_handlers
+from insurance_core.policy_registry import PolicyRegistry
+
 from .agent_client import AgentClient
 from .config import Settings
 from .db import Base, make_engine, make_session_factory
@@ -32,6 +35,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
     agent = AgentClient(settings.agent_base_url, settings.agent_timeout_seconds)
+    registry = PolicyRegistry(settings.claims_db_path)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -49,6 +53,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.agent = agent
+    app.state.registry = registry
 
     app.add_middleware(
         CORSMiddleware,
@@ -57,6 +62,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         allow_headers=["*"],
     )
     install_error_handlers(app)
+    install_claims_error_handlers(app)
+    app.include_router(claims_router, prefix="/api/v1")
 
     def get_session():
         with session_factory() as session:
