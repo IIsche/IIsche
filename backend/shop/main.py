@@ -15,19 +15,30 @@ from typing import Optional
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from insurance_core.claims_api import claims_router, install_claims_error_handlers
-from insurance_core.policy_registry import PolicyRegistry
+from insurance_core.claims_api import (
+    ClaimsApiError,
+    claims_router,
+    install_claims_error_handlers,
+    submit_claim,
+)
+from insurance_core.policy_registry import ClaimCreate, PolicyRegistry
 
 from .agent_client import AgentClient
-from .config import Settings
+from .config import Settings, now_tz
 from .db import Base, make_engine, make_session_factory
-from .errors import install_error_handlers, validation_error
-from .schemas import AddCartItemRequest, CheckoutRequest, PatchCartItemRequest
+from .errors import install_error_handlers, policy_not_found, validation_error
+from .schemas import (
+    AddCartItemRequest,
+    CheckoutRequest,
+    DemoClaimRequest,
+    PatchCartItemRequest,
+)
 from .seed import seed
 from .services import cart as cart_service
 from .services import catalog as catalog_service
 from .services import insurance as insurance_service
 from .services import orders as orders_service
+from .services.claims_integration import ensure_policy_registered
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -168,6 +179,51 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def get_policy(policy_id: str, session=Depends(get_session)):
         policy = orders_service.get_policy(session, policy_id)
         return {"policy": orders_service.policy_to_dict(policy)}
+
+    # ---------- 14. упрощённая демонстрация страхового события ----------
+    @app.post("/api/v1/demo/claim", status_code=201, tags=["demo", "claims"])
+    def demo_claim(
+        body: DemoClaimRequest,
+        request: Request,
+        session=Depends(get_session),
+    ):
+        order = orders_service.get_order(session, body.order_id)
+        policy = orders_service.get_policy_by_order(session, order.id)
+        if policy is None:
+            raise policy_not_found()
+        if policy.status != "issued":
+            raise ClaimsApiError(
+                409,
+                "POLICY_NOT_ACTIVE",
+                f"Полис {policy.id} в статусе {policy.status}, заявление не принимается",
+                {"order_id": order.id, "policy_id": policy.id},
+            )
+
+        registry = request.app.state.registry
+        # Повторная проверка также восстанавливает связь после прошлого сбоя sync.
+        ensure_policy_registered(session, registry, order, policy)
+        claim = submit_claim(
+            ClaimCreate(
+                policy_id=policy.id,
+                risk_code=body.risk_code,
+                occurred_at=body.occurred_at or now_tz(),
+                damage_amount=body.damage_amount,
+                description=body.description,
+            ),
+            registry,
+        )
+        claim_data = claim.model_dump(mode="json")
+        return {
+            "order_id": order.id,
+            "policy_id": policy.id,
+            "claim_id": claim.id,
+            "verdict": claim.verdict,
+            "amount": claim_data["amount"],
+            "amount_rub": claim.amount_rub,
+            "clause_id": claim.clause_id,
+            "citation": claim.citation,
+            "claim": claim_data,
+        }
 
     return app
 
