@@ -5,6 +5,8 @@ pydantic>=2.7
 # HTTP API (future: backend/agent/api.py, FastAPI app serving the 3 endpoints)
 fastapi>=0.104
 uvicorn[standard]>=0.24
+sqlalchemy>=2.0
+httpx>=0.27
 
 # Config (.env loading for API keys / settings)
 python-dotenv>=1.0
