@@ -149,7 +149,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not idempotency_key:
             raise validation_error("Отсутствует заголовок Idempotency-Key")
         payload, status = orders_service.checkout(
-            session, request.app.state.settings, agent, body, idempotency_key
+            session,
+            request.app.state.settings,
+            agent,
+            request.app.state.registry,
+            body,
+            idempotency_key,
         )
         return JSONResponseWrapper(payload, status)
 
