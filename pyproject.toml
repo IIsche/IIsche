@@ -1,0 +1,9 @@
+# PEP 8, вариант line length = 88 (PEP 8 разрешает длиннее 79 по
+# соглашению команды; 88 — стандарт black/ruff и минимальный дифф).
+# Проверка и автоформат: python -m ruff check . && python -m ruff format .
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F"]

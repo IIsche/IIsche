@@ -6,6 +6,7 @@
     uvicorn agent_stub.app:app --port 8100
 Бизнес-логика — в core.py (там же тестовые хуки).
 """
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 

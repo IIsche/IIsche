@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Реестр полисов: создание, хранение снимка условий, чтение, заявления."""
+
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -7,7 +8,11 @@ import pytest
 
 from insurance_core.models import EventClaim
 from insurance_core.payout_calculator import calculate_payout
-from insurance_core.policy_registry import PolicyCreate, PolicyRegistry, RegistryError
+from insurance_core.policy_registry import (
+    PolicyCreate,
+    PolicyRegistry,
+    RegistryError,
+)
 from tests.claims_data import policy_payload
 
 OCCURRED = datetime.fromisoformat("2026-06-01T12:00:00+05:00")
@@ -39,10 +44,15 @@ def test_create_policy_stores_snapshot(registry):
     assert conditions.terms_version == "1.0.0"
     assert len(conditions.terms) == 5
     assert {t.clause_id for t in conditions.terms} == {
-        "COVERAGE-1", "COVERAGE-2", "EXCLUSION-7", "LIMIT-1", "EXCLUSION-0"
+        "COVERAGE-1",
+        "COVERAGE-2",
+        "EXCLUSION-7",
+        "LIMIT-1",
+        "EXCLUSION-0",
     }
     assert {t.clause_id for t in conditions.terms if t.payout_percent} == {
-        "COVERAGE-1", "COVERAGE-2"
+        "COVERAGE-1",
+        "COVERAGE-2",
     }
 
 
@@ -89,7 +99,9 @@ def test_unknown_risk_code_rejected(registry):
 def test_policy_without_risk_rules_rejected(registry):
     payload = policy_payload()
     payload["terms"] = [
-        t for t in payload["terms"] if t["rule_type"] in ("limit", "exclusion") and not t.get("risk_code")
+        t
+        for t in payload["terms"]
+        if t["rule_type"] in ("limit", "exclusion") and not t.get("risk_code")
     ]
     with pytest.raises(RegistryError) as exc:
         registry.create_policy(PolicyCreate(**payload))
@@ -103,8 +115,11 @@ def test_snapshot_and_event_rules_feed_calculator(registry):
     assert snapshot is not None and rules is not None
     assert set(rules) == {"FALL", "LIQUID", "THEFT_STREET"}
 
-    event = EventClaim(event_code="FALL", event_date=date(2026, 6, 1),
-                       damage_amount=Decimal("10000.00"))
+    event = EventClaim(
+        event_code="FALL",
+        event_date=date(2026, 6, 1),
+        damage_amount=Decimal("10000.00"),
+    )
     result = calculate_payout(snapshot, event, rules)
     assert result.verdict == "payout"
     assert result.amount == Decimal("8000.00")
@@ -116,12 +131,19 @@ def test_save_and_read_claim(registry):
     registry.create_policy(PolicyCreate(**policy_payload()))
     snapshot = registry.get_policy_snapshot("policy-001")
     rules = registry.get_event_rules("policy-001")
-    event = EventClaim(event_code="FALL", event_date=OCCURRED.date(),
-                       damage_amount=Decimal("10000.00"))
+    event = EventClaim(
+        event_code="FALL",
+        event_date=OCCURRED.date(),
+        damage_amount=Decimal("10000.00"),
+    )
     result = calculate_payout(snapshot, event, rules)
 
     claim = registry.save_claim(
-        "policy-001", event, result, occurred_at=OCCURRED, description="Разбит экран"
+        "policy-001",
+        event,
+        result,
+        occurred_at=OCCURRED,
+        description="Разбит экран",
     )
     assert claim.amount == Decimal("8000.00")
     assert claim.amount_rub == 8000
@@ -138,8 +160,11 @@ def test_save_uncalculated_claim_rejected(registry):
     registry.create_policy(PolicyCreate(**policy_payload()))
     snapshot = registry.get_policy_snapshot("policy-001")
     rules = registry.get_event_rules("policy-001")
-    event = EventClaim(event_code="ALIEN", event_date=date(2026, 6, 1),
-                       damage_amount=Decimal("1.00"))
+    event = EventClaim(
+        event_code="ALIEN",
+        event_date=date(2026, 6, 1),
+        damage_amount=Decimal("1.00"),
+    )
     result = calculate_payout(snapshot, event, rules)
     assert result.error == "unknown_event_code"
     with pytest.raises(RegistryError) as exc:

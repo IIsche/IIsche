@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Сервис каталога: список/карточка товара, представление покрытия."""
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,9 @@ def product_to_dict(product: Product) -> dict:
 
 
 def list_products(session: Session) -> list[dict]:
-    rows = session.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.id))
+    rows = session.scalars(
+        select(Product).where(Product.is_active.is_(True)).order_by(Product.id)
+    )
     return [product_to_dict(p) for p in rows]
 
 

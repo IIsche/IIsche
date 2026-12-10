@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Слой 5: аудит цитат — 0 отказов без цитаты (ТЗ 7.3, harness § 2/§ 5)."""
+
 from datetime import date
 
 import pytest
@@ -8,7 +9,14 @@ from insurance_core.payout_calculator import calculate_payout
 from tests.factories import D, make_event, make_policy
 
 # Утверждённые risk_code (docs/data-model.md).
-NOT_COVERED = ["THEFT_STREET", "LOSS", "WEAR", "SOFTWARE", "NEGLIGENCE", "INTENT"]
+NOT_COVERED = [
+    "THEFT_STREET",
+    "LOSS",
+    "WEAR",
+    "SOFTWARE",
+    "NEGLIGENCE",
+    "INTENT",
+]
 
 
 @pytest.mark.parametrize("code", NOT_COVERED)
@@ -23,9 +31,14 @@ def test_denial_not_covered_has_clause(code, rules):
 
 
 def test_denial_below_franchise_fixed_has_clause(rules):
-    policy = make_policy(item_price="3000.00", sum_insured="3000.00",
-                         purchase_date=date(2026, 6, 1))
-    event = make_event("MECHANICAL", event_date=date(2026, 6, 1), damage_amount=D("600.00"))
+    policy = make_policy(
+        item_price="3000.00",
+        sum_insured="3000.00",
+        purchase_date=date(2026, 6, 1),
+    )
+    event = make_event(
+        "MECHANICAL", event_date=date(2026, 6, 1), damage_amount=D("600.00")
+    )
     res = calculate_payout(policy, event, rules)
     assert res.reason_code == "below_franchise"
     assert res.clause_code == "4.1"
@@ -35,10 +48,15 @@ def test_denial_below_franchise_fixed_has_clause(rules):
 
 
 def test_denial_below_franchise_percent_has_clause(rules):
-    policy = make_policy(item_price="3000.00", sum_insured="3000.00",
-                         purchase_date=date(2026, 6, 1),
-                         franchise={"type": "percent", "value": "1.0"})
-    event = make_event("MECHANICAL", event_date=date(2026, 6, 1), damage_amount=D("600.00"))
+    policy = make_policy(
+        item_price="3000.00",
+        sum_insured="3000.00",
+        purchase_date=date(2026, 6, 1),
+        franchise={"type": "percent", "value": "1.0"},
+    )
+    event = make_event(
+        "MECHANICAL", event_date=date(2026, 6, 1), damage_amount=D("600.00")
+    )
     res = calculate_payout(policy, event, rules)
     assert res.reason_code == "below_franchise"
     assert res.clause_code == "4.1"
@@ -47,7 +65,9 @@ def test_denial_below_franchise_percent_has_clause(rules):
 
 
 def test_denial_zero_loss_has_clause(rules):
-    res = calculate_payout(make_policy(), make_event("FALL", damage_amount=D("0")), rules)
+    res = calculate_payout(
+        make_policy(), make_event("FALL", damage_amount=D("0")), rules
+    )
     assert res.reason_code == "zero_loss"
     assert res.clause_code == "4.2"
     assert res.clause_id == "ZERO-LOSS-1"

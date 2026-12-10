@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Общие фикстуры тестов страхового ядра."""
+
 import pytest
 
 from insurance_core.rules import load_rules

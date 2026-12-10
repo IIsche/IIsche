@@ -8,6 +8,7 @@
 Специальное значение base_url "asgi://stub" включает встроенную заглушку
 агента (agent_stub) без поднятия сетевого сервиса — для демо и тестов.
 """
+
 import uuid
 from typing import Any
 
@@ -68,7 +69,9 @@ class AgentClient:
             try:
                 response = self._client.post(path, json=payload)
             except httpx.HTTPError as exc:
-                raise AgentUnavailable(f"agent {operation}: {type(exc).__name__}") from exc
+                raise AgentUnavailable(
+                    f"agent {operation}: {type(exc).__name__}"
+                ) from exc
             try:
                 data = response.json()
             except ValueError as exc:
@@ -88,8 +91,14 @@ class AgentClient:
         data = self._post("explain-coverage", "/v1/explain-coverage", payload)
         explanation = data.get("explanation")
         summary = explanation.get("summary") if isinstance(explanation, dict) else None
-        clause_ids = explanation.get("clause_ids") if isinstance(explanation, dict) else None
-        if not isinstance(summary, list) or not summary or not isinstance(clause_ids, list):
+        clause_ids = (
+            explanation.get("clause_ids") if isinstance(explanation, dict) else None
+        )
+        if (
+            not isinstance(summary, list)
+            or not summary
+            or not isinstance(clause_ids, list)
+        ):
             raise AgentUnavailable("agent explain-coverage: нарушена схема ответа")
         return explanation
 
@@ -97,8 +106,13 @@ class AgentClient:
     def issue_policy(self, payload: dict) -> dict:
         data = self._post("issue-policy", "/v1/issue-policy", payload)
         result = data.get("result")
-        if not isinstance(result, dict) or result.get("status") not in ("issued", "failed"):
+        if not isinstance(result, dict) or result.get("status") not in (
+            "issued",
+            "failed",
+        ):
             raise AgentUnavailable("agent issue-policy: нарушена схема ответа")
         if data.get("operation_id") != payload.get("operation_id"):
-            raise AgentUnavailable("agent issue-policy: нарушена схема ответа (operation_id)")
+            raise AgentUnavailable(
+                "agent issue-policy: нарушена схема ответа (operation_id)"
+            )
         return result

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Интеграция магазина и claims: purchase → policy → claim → verdict."""
+
 from datetime import datetime, timedelta
 
 from insurance_core.policy_registry import PolicyRegistry, RegistryError
@@ -91,7 +92,11 @@ def test_demo_claim_supports_payout_and_denial(client):
 
     payout = client.post(
         "/api/v1/demo/claim",
-        json={"order_id": order_id, "risk_code": "FALL", "damage_amount": "10000"},
+        json={
+            "order_id": order_id,
+            "risk_code": "FALL",
+            "damage_amount": "10000",
+        },
     )
     assert payout.status_code == 201, payout.text
     assert payout.json()["order_id"] == order_id
@@ -125,7 +130,9 @@ def test_checkout_replay_does_not_duplicate_claims_policy(client):
     order_id = first.json()["order"]["id"]
 
     replay = client.post(
-        "/api/v1/checkout", json=body, headers={"Idempotency-Key": "replay-sync"}
+        "/api/v1/checkout",
+        json=body,
+        headers={"Idempotency-Key": "replay-sync"},
     )
     assert replay.status_code == 200, replay.text
     registered = client.app.state.registry.get_policy(policy_id)
@@ -150,7 +157,9 @@ def test_checkout_replay_recovers_claims_sync(client, monkeypatch):
     # Заказ и выпущенный полис сохранены; повтор с тем же ключом чинит связь.
     monkeypatch.undo()
     replay = client.post(
-        "/api/v1/checkout", json=body, headers={"Idempotency-Key": "recover-sync"}
+        "/api/v1/checkout",
+        json=body,
+        headers={"Idempotency-Key": "recover-sync"},
     )
     assert replay.status_code == 200, replay.text
     assert client.app.state.registry.get_policy(policy_id).order_id == order_id
@@ -166,7 +175,11 @@ def test_demo_claim_rejects_failed_policy(client):
 
     demo = client.post(
         "/api/v1/demo/claim",
-        json={"order_id": order_id, "risk_code": "FALL", "damage_amount": "1000"},
+        json={
+            "order_id": order_id,
+            "risk_code": "FALL",
+            "damage_amount": "1000",
+        },
     )
     assert demo.status_code == 409
     assert demo.json()["code"] == "POLICY_NOT_ACTIVE"
@@ -191,7 +204,8 @@ def test_shop_and_claims_errors_have_same_shape(client):
     assert "policy_id" in claims_error["details"]
 
     shop_validation = client.post(
-        "/api/v1/carts/cart-1/items", json={"product_id": "prod-001", "quantity": 0}
+        "/api/v1/carts/cart-1/items",
+        json={"product_id": "prod-001", "quantity": 0},
     )
     assert shop_validation.status_code == 422
     shop_error = shop_validation.json()
@@ -206,7 +220,11 @@ def test_shop_and_claims_errors_have_same_shape(client):
 
     missing_order = client.post(
         "/api/v1/demo/claim",
-        json={"order_id": "missing", "risk_code": "FALL", "damage_amount": "1000"},
+        json={
+            "order_id": "missing",
+            "risk_code": "FALL",
+            "damage_amount": "1000",
+        },
     )
     assert missing_order.status_code == 404
     assert missing_order.json()["code"] == "ORDER_NOT_FOUND"

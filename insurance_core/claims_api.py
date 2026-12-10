@@ -9,6 +9,7 @@
 
 Ошибки — единым объектом {code, message, details}; коды 404/409/422.
 """
+
 from __future__ import annotations
 
 import os
@@ -53,7 +54,13 @@ _REGISTRY_STATUS = {
 
 
 class ClaimsApiError(Exception):
-    def __init__(self, status_code: int, code: str, message: str, details: dict | None = None):
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        details: dict | None = None,
+    ):
         super().__init__(message)
         self.status_code = status_code
         self.code = code
@@ -128,7 +135,8 @@ def submit_claim(
         raise ClaimsApiError(
             409,
             "POLICY_NOT_ACTIVE",
-            f"Полис {payload.policy_id} в статусе {policy.status}, заявление не принимается",
+            f"Полис {payload.policy_id} в статусе {policy.status}, "
+            "заявление не принимается",
         )
 
     snapshot = registry.get_policy_snapshot(payload.policy_id)
@@ -189,7 +197,8 @@ def simulate_event(
         raise ClaimsApiError(
             409,
             "POLICY_NOT_ACTIVE",
-            f"Полис {payload.policy_id} в статусе {policy.status}, симуляция невозможна",
+            f"Полис {payload.policy_id} в статусе {policy.status}, "
+            "симуляция невозможна",
         )
 
     snapshot = registry.get_policy_snapshot(payload.policy_id)
@@ -246,14 +255,22 @@ def install_claims_error_handlers(app: FastAPI) -> None:
     async def _claims_error(_request: Request, exc: ClaimsApiError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content={"code": exc.code, "message": exc.message, "details": exc.details},
+            content={
+                "code": exc.code,
+                "message": exc.message,
+                "details": exc.details,
+            },
         )
 
     @app.exception_handler(RegistryError)
     async def _registry_error(_request: Request, exc: RegistryError) -> JSONResponse:
         return JSONResponse(
             status_code=_REGISTRY_STATUS.get(exc.code, 422),
-            content={"code": exc.code, "message": exc.message, "details": exc.details},
+            content={
+                "code": exc.code,
+                "message": exc.message,
+                "details": exc.details,
+            },
         )
 
 
@@ -262,9 +279,15 @@ def install_error_handlers(app: FastAPI) -> None:
     install_claims_error_handlers(app)
 
     @app.exception_handler(RequestValidationError)
-    async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation_error(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         errors = [
-            {"loc": list(item.get("loc", [])), "msg": item.get("msg"), "type": item.get("type")}
+            {
+                "loc": list(item.get("loc", [])),
+                "msg": item.get("msg"),
+                "type": item.get("type"),
+            }
             for item in exc.errors()
         ]
         return JSONResponse(

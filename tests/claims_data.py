@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Данные полиса для тестов реестра и claims API."""
+
 from copy import deepcopy
 
 TERMS = [

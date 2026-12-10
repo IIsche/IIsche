@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """API приёма заявлений и реестра полисов (FastAPI TestClient)."""
+
 from decimal import Decimal
 
 import pytest

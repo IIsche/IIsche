@@ -17,6 +17,7 @@
 Все предупреждения — структурированные (code + поля + message), чтобы
 фронтенд мог показывать баннеры, не разбирая текст.
 """
+
 from datetime import datetime
 
 from sqlalchemy import select
@@ -53,7 +54,9 @@ def _active_policies(session: Session, contact: str) -> list[tuple[Policy, Order
 
 def _order_product_ids(session: Session, order_id: str) -> set[str]:
     return set(
-        session.scalars(select(OrderItem.product_id).where(OrderItem.order_id == order_id))
+        session.scalars(
+            select(OrderItem.product_id).where(OrderItem.order_id == order_id)
+        )
     )
 
 
@@ -83,8 +86,10 @@ def detect_overlaps(
                     "warranty_months": product.warranty_months,
                     "message": (
                         f"У товара «{product.name}» уже есть гарантия производителя "
-                        f"{product.warranty_months} мес. Она покрывает заводские дефекты, "
-                        "но не падение, жидкость, кражу и другие случайные повреждения — "
+                        f"{product.warranty_months} мес. Она покрывает "
+                        "заводские дефекты, "
+                        "но не падение, жидкость, кражу и другие "
+                        "случайные повреждения — "
                         "полис дополняет гарантию, а не дублирует её."
                     ),
                 }

@@ -8,6 +8,7 @@
 Коды событий приводятся к утверждённым risk_code (docs/data-model.md).
 Числа конвертируются через Decimal(str(value)), без float.
 """
+
 import json
 import re
 from decimal import Decimal
@@ -51,7 +52,9 @@ def _rule_from_row(row) -> EventRule | None:
     )
 
 
-def load_rules_from_xlsx(path: str | Path = DEFAULT_XLSX_PATH) -> dict[str, EventRule]:
+def load_rules_from_xlsx(
+    path: str | Path = DEFAULT_XLSX_PATH,
+) -> dict[str, EventRule]:
     import openpyxl
 
     wb = openpyxl.load_workbook(str(path), data_only=True)
@@ -85,11 +88,16 @@ def export_rules(
         for r in rules.values()
     ]
     out = Path(json_path)
-    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    out.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     return out
 
 
-def load_rules_from_json(path: str | Path = DEFAULT_EXPORT_PATH) -> dict[str, EventRule]:
+def load_rules_from_json(
+    path: str | Path = DEFAULT_EXPORT_PATH,
+) -> dict[str, EventRule]:
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     rules: dict[str, EventRule] = {}
     for item in payload:

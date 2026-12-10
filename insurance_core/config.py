@@ -3,13 +3,17 @@
 
 Тестовый harness пинит параметры явно в фикстурах и не зависит от этих значений.
 """
+
 from decimal import Decimal
 
 # Безусловная франшиза: fixed 500.00 RUB (Спецификация § 8).
 DEFAULT_FRANCHISE = {"type": "fixed", "value": Decimal("500.00")}
 
 # Амортизация: 1.5% за полный месяц, пол остаточной стоимости 20%.
-DEFAULT_WEAR = {"rate_per_month": Decimal("0.015"), "min_residual": Decimal("0.20")}
+DEFAULT_WEAR = {
+    "rate_per_month": Decimal("0.015"),
+    "min_residual": Decimal("0.20"),
+}
 
 # Округление: 2 знака, ROUND_HALF_UP, пошагово (Спецификация § 5).
 MONEY_QUANTUM = Decimal("0.01")

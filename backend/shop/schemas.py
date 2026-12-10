@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Pydantic-схемы запросов по docs/api-contract.md (деньги — целые рубли,
 идентификаторы — строки, даты — ISO 8601)."""
+
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Optional

@@ -4,15 +4,24 @@
 Фабрики содержат только данные, без формул расчёта. Параметры франшизы/износа
 пинятся явно константами, чтобы ожидания не зависели от конфига реализации.
 """
+
 from datetime import date
 from decimal import Decimal
 
-from insurance_core.models import EventClaim, FranchiseSpec, PolicySnapshot, WearSpec
+from insurance_core.models import (
+    EventClaim,
+    FranchiseSpec,
+    PolicySnapshot,
+    WearSpec,
+)
 from insurance_core.payout_calculator import round2
 
 # Запиненные дефолты Спецификации § 8 (дублируются намеренно).
 PINNED_FRANCHISE = {"type": "fixed", "value": Decimal("500.00")}
-PINNED_WEAR = {"rate_per_month": Decimal("0.015"), "min_residual": Decimal("0.20")}
+PINNED_WEAR = {
+    "rate_per_month": Decimal("0.015"),
+    "min_residual": Decimal("0.20"),
+}
 
 
 def D(value) -> Decimal:

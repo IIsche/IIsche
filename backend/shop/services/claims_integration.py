@@ -4,6 +4,7 @@
 Магазин и PolicyRegistry используют разные SQLite-схемы. Здесь создаётся
 запись claims с теми же order_id/policy_id и неизменяемым снимком условий.
 """
+
 from datetime import datetime
 
 from sqlalchemy import select
@@ -23,7 +24,9 @@ from . import catalog
 
 
 def _insured_item_price(session: Session, order_id: str) -> int:
-    item = session.scalars(select(OrderItem).where(OrderItem.order_id == order_id)).first()
+    item = session.scalars(
+        select(OrderItem).where(OrderItem.order_id == order_id)
+    ).first()
     if item is None:
         raise ValueError(f"В заказе {order_id} нет позиций")
     return item.unit_price
@@ -51,7 +54,10 @@ def ensure_policy_registered(
                 raise RegistryError(
                     "POLICY_ALREADY_EXISTS",
                     f"Полис {policy.id} уже связан с другим заказом",
-                    {"order_id": order.id, "registry_order_id": existing.order_id},
+                    {
+                        "order_id": order.id,
+                        "registry_order_id": existing.order_id,
+                    },
                 )
             return existing
 

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Фикстуры тестов магазина: приложение с заглушкой агента и временной БД."""
+
 import sys
 from pathlib import Path
 
@@ -14,7 +15,9 @@ from backend.shop.config import Settings  # noqa: E402
 from backend.shop.main import create_app  # noqa: E402
 
 
-def make_settings(tmp_path, agent_base_url: str = "asgi://stub", timeout: float = 10.0) -> Settings:
+def make_settings(
+    tmp_path, agent_base_url: str = "asgi://stub", timeout: float = 10.0
+) -> Settings:
     return Settings(
         database_url=f"sqlite:///{tmp_path}/shop-test.db",
         claims_db_path=str(tmp_path / "claims-test.sqlite3"),
@@ -33,18 +36,24 @@ def client(tmp_path):
 @pytest.fixture()
 def client_no_agent(tmp_path):
     """Агент недоступен (порт 9, короткий таймаут) — проверка 502 и failed-полиса."""
-    app = create_app(make_settings(tmp_path, agent_base_url="http://127.0.0.1:9", timeout=0.5))
+    app = create_app(
+        make_settings(tmp_path, agent_base_url="http://127.0.0.1:9", timeout=0.5)
+    )
     with TestClient(app) as c:
         yield c
 
 
 # --- Вспомогательные сценарии ---
 
+
 def create_cart_with_items(client, product_quantities) -> tuple[str, list[dict]]:
     cart_id = client.post("/api/v1/carts").json()["cart"]["id"]
     items = []
     for product_id, quantity in product_quantities:
-        response = client.post(f"/api/v1/carts/{cart_id}/items", json={"product_id": product_id, "quantity": quantity})
+        response = client.post(
+            f"/api/v1/carts/{cart_id}/items",
+            json={"product_id": product_id, "quantity": quantity},
+        )
         assert response.status_code == 201, response.text
         items = response.json()["cart"]["items"]
     return cart_id, items

@@ -323,3 +323,6 @@ $RECYCLE.BIN/
 *.sqlite3
 *.db
 data/
+
+# Patches
+*.patch

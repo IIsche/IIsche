@@ -7,6 +7,7 @@
   * calc_accuracy — точность сумм на payout-кейсах (100%);
   * denials_without_clause — отказы без цитаты (0).
 """
+
 from __future__ import annotations
 
 import json
@@ -169,7 +170,10 @@ def run_batch(
                 fail("reason_code", expected.reason_code, result.reason_code)
             if result.clause_code != expected.clause_code:
                 fail("clause_code", expected.clause_code, result.clause_code)
-            if expected.clause_id is not None and result.clause_id != expected.clause_id:
+            if (
+                expected.clause_id is not None
+                and result.clause_id != expected.clause_id
+            ):
                 fail("clause_id", expected.clause_id, result.clause_id)
             if expected.citation is not None and result.citation != expected.citation:
                 fail("citation", expected.citation, result.citation)
@@ -212,4 +216,6 @@ def run_cases_file(
 ) -> BatchReport:
     """Удобный запуск batch по JSON-файлу (используется API)."""
     cases = load_cases(path)
-    return run_batch(cases, lambda case: calculate_payout(case.policy, case.event, rules))
+    return run_batch(
+        cases, lambda case: calculate_payout(case.policy, case.event, rules)
+    )

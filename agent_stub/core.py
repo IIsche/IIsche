@@ -6,6 +6,7 @@ Agent API v1 (docs/agent-contract.md). HTTP-обёртка — в app.py.
 - customer.name, начинающееся с "FAIL", — операция issue-policy явно возвращает
   failed (проверка ветки POLICY_ISSUANCE_FAILED без изменения контракта).
 """
+
 import hashlib
 from datetime import datetime, timedelta, timezone
 
@@ -17,7 +18,10 @@ def _now_iso() -> str:
 
 
 def _error(request_id: str, code: str, message: str) -> dict:
-    return {"request_id": request_id, "error": {"code": code, "message": message}}
+    return {
+        "request_id": request_id,
+        "error": {"code": code, "message": message},
+    }
 
 
 def recommend_policy(payload: dict) -> dict:
@@ -38,14 +42,22 @@ def recommend_policy(payload: dict) -> dict:
     if chosen is None and available:
         chosen = available[0]
     if chosen is None:
-        return _error(request_id, "UNKNOWN_INSURANCE_PRODUCT", "Нет доступных страховых продуктов")
+        return _error(
+            request_id,
+            "UNKNOWN_INSURANCE_PRODUCT",
+            "Нет доступных страховых продуктов",
+        )
 
     names = ", ".join(i.get("name", "товар") for i in items[:3])
     return {
         "request_id": request_id,
         "recommendation": {
             "insurance_product_id": chosen["id"],
-            "reason": f"Товары ({names}) относятся к категориям с повышенным риском случайного повреждения; подходит продукт «{chosen['name']}».",
+            "reason": (
+                f"Товары ({names}) относятся к категориям с "
+                "повышенным риском случайного повреждения; подходит "
+                f"продукт «{chosen['name']}»."
+            ),
             "applicable": True,
         },
     }
@@ -60,12 +72,14 @@ def explain_coverage(payload: dict) -> dict:
     covered = [r for r in rules if r.get("type") == "coverage"]
 
     covered_bits = "; ".join(
-        f"{(r.get('text') or '').split(': ', 1)[-1]} — выплата {r.get('payout_percent')}%"
+        f"{(r.get('text') or '').split(': ', 1)[-1]} — "
+        f"выплата {r.get('payout_percent')}%"
         for r in covered[:6]
     )
     summary = [
         f"Полис покрывает: {covered_bits}.",
-        "Кража из дома или офиса покрывается полностью; кража на улице и в транспорте — нет (П. 3.4).",
+        "Кража из дома или офиса покрывается полностью; на улице и в "
+        "транспорте — нет (П. 3.4).",
         "Утеря устройства не является страховым случаем (П. 3.5).",
         "Износ, программные сбои и небрежное обращение не покрываются (П. 3.6–3.8).",
         "Сумма выплаты не превышает страховую сумму, указанную в полисе.",
@@ -83,12 +97,20 @@ def issue_policy(payload: dict) -> dict:
     request_id = payload.get("request_id")
     operation_id = payload.get("operation_id")
     if not request_id or not operation_id:
-        return _error(request_id or "unknown", "INVALID_PRODUCT_CONTEXT", "Отсутствует request_id или operation_id")
+        return _error(
+            request_id or "unknown",
+            "INVALID_PRODUCT_CONTEXT",
+            "Отсутствует request_id или operation_id",
+        )
 
     offer = payload.get("offer") or {}
     customer = payload.get("customer") or {}
     if not offer.get("insurance_product_id") or offer.get("premium") is None:
-        return _error(request_id, "INVALID_PRODUCT_CONTEXT", "Неполный оффер в запросе на выпуск")
+        return _error(
+            request_id,
+            "INVALID_PRODUCT_CONTEXT",
+            "Неполный оффер в запросе на выпуск",
+        )
 
     # Тестовый хук: явный отказ при имени, начинающемся с FAIL.
     if str(customer.get("name", "")).upper().startswith("FAIL"):

@@ -3,6 +3,7 @@
 
 { "code": "...", "message": "...", "details": {} }
 """
+
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -25,10 +26,15 @@ class ApiError(Exception):
         self.details = details or {}
 
     def payload(self) -> dict:
-        return {"code": self.code, "message": self.message, "details": self.details}
+        return {
+            "code": self.code,
+            "message": self.message,
+            "details": self.details,
+        }
 
 
 # --- Готовые фабрики по утверждённым кодам ошибок ---
+
 
 def product_not_found() -> ApiError:
     return ApiError(404, "PRODUCT_NOT_FOUND", "Товар не найден")
@@ -93,7 +99,9 @@ def agent_unavailable(details: dict | None = None) -> ApiError:
 
 
 def policy_issuance_failed(details: dict | None = None) -> ApiError:
-    return ApiError(502, "POLICY_ISSUANCE_FAILED", "Не удалось выпустить полис", details)
+    return ApiError(
+        502, "POLICY_ISSUANCE_FAILED", "Не удалось выпустить полис", details
+    )
 
 
 def claims_sync_failed(details: dict | None = None) -> ApiError:
@@ -111,16 +119,21 @@ def internal_error() -> ApiError:
 
 # --- Обработчики исключений ---
 
+
 def install_error_handlers(app) -> None:
     @app.exception_handler(ApiError)
     async def handle_api_error(_: Request, exc: ApiError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=exc.payload())
 
     @app.exception_handler(RequestValidationError)
-    async def handle_validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def handle_validation(
+        _: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         details = {}
         for err in exc.errors():
-            loc = ".".join(str(p) for p in err.get("loc", []) if p not in ("body", "query"))
+            loc = ".".join(
+                str(p) for p in err.get("loc", []) if p not in ("body", "query")
+            )
             details[loc or "request"] = err.get("msg", "invalid")
         return JSONResponse(
             status_code=422,

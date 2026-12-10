@@ -4,6 +4,7 @@
 База по умолчанию: claims.sqlite3 в текущей папке; переопределяется
 переменной окружения CLAIMS_DB_PATH.
 """
+
 from insurance_core.claims_api import create_app
 
 app = create_app()

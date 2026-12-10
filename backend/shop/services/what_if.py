@@ -14,6 +14,7 @@
 
 Ноль писал в агента: агент объясняет условия словами, но не считает выплату.
 """
+
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -24,8 +25,17 @@ from insurance_core.coverage_rules import (
     CoverageRule as ClaimsCoverageRule,
     event_rules_from_coverage_rules,
 )
-from insurance_core.models import EventClaim, FranchiseSpec, PolicySnapshot, WearSpec
-from insurance_core.payout_calculator import amount_to_rub, calculate_payout, round2
+from insurance_core.models import (
+    EventClaim,
+    FranchiseSpec,
+    PolicySnapshot,
+    WearSpec,
+)
+from insurance_core.payout_calculator import (
+    amount_to_rub,
+    calculate_payout,
+    round2,
+)
 from insurance_core.risk_codes import RISK_CODES, canonical_risk_code
 
 from ..config import now_tz
@@ -80,8 +90,7 @@ def _message(result, risk_name: str) -> str:
     citation = result.citation or result.clause_id
     if result.verdict == "payout":
         return (
-            f"«{risk_name}»: покрыто. Выплата {round2(result.amount)} ₽ "
-            f"({citation})."
+            f"«{risk_name}»: покрыто. Выплата {round2(result.amount)} ₽ ({citation})."
         )
     if result.reason_code == "below_franchise":
         return (
@@ -173,7 +182,11 @@ def simulate_claim(
         "clause_text": result.clause_text,
         "message": _message(result, risk_name),
         "breakdown": [
-            {"step": step.step, "formula": step.formula, "value": str(round2(step.value))}
+            {
+                "step": step.step,
+                "formula": step.formula,
+                "value": str(round2(step.value)),
+            }
             for step in result.breakdown
         ],
     }

@@ -5,6 +5,7 @@
 Премия считается детерминированно на backend (ADR-3):
 PERCENT_OF_PRODUCT_PRICE, округление до целых рублей ROUND_HALF_UP.
 """
+
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -20,14 +21,23 @@ from ..errors import (
     offer_outdated,
     validation_error,
 )
-from ..models import Cart, CartItem, CoverageRule, InsuranceOffer, Product
+from ..models import CartItem, CoverageRule, InsuranceOffer, Product
 from . import catalog
-from .cart import cart_snapshot_hash, get_cart, get_cart_items, items_total, new_id
+from .cart import (
+    cart_snapshot_hash,
+    get_cart,
+    get_cart_items,
+    items_total,
+    new_id,
+)
 from .overlap import detect_overlaps
 
 
 def calc_premium(items_total_rub: int, percent: int) -> int:
-    """3% от суммы корзины, округление до целых рублей (пример контракта: 8999 -> 270)."""
+    """3% от суммы корзины, округление до целых рублей.
+
+    Пример контракта: 8999 -> 270.
+    """
     raw = Decimal(items_total_rub) * Decimal(percent) / Decimal(100)
     return int(raw.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
@@ -53,7 +63,10 @@ def offer_to_dict(offer: InsuranceOffer) -> dict:
 
 
 def validate_recommendation(
-    session: Session, recommendation: dict, items: list[CartItem], products: dict[str, Product]
+    session: Session,
+    recommendation: dict,
+    items: list[CartItem],
+    products: dict[str, Product],
 ) -> None:
     """Backend не слепо принимает выбор агента (docs/agent-contract.md § 1):
     продукт существует, активен, покрывает категории всех товаров корзины."""
@@ -79,12 +92,17 @@ def create_offer(
     cart_id: str,
     contact: str | None = None,
 ) -> tuple[InsuranceOffer, int, list[dict]]:
-    cart = get_cart(session, cart_id)
+    get_cart(session, cart_id)  # 404 CART_NOT_FOUND
     items = get_cart_items(session, cart_id)
     if not items:
         raise cart_is_empty()
     insurance = catalog.get_insurance_product(session)
-    products = {p.id: p for p in session.scalars(select(Product).where(Product.id.in_({i.product_id for i in items})))}
+    products = {
+        p.id: p
+        for p in session.scalars(
+            select(Product).where(Product.id.in_({i.product_id for i in items}))
+        )
+    }
 
     # Операция 1 контракта: агент подбирает продукт, backend проверяет выбор.
     payload = {
@@ -97,7 +115,9 @@ def create_offer(
                 "category": products[i.product_id].category,
                 "price": i.unit_price,
                 "attributes": products[i.product_id].attributes or {},
-                "risk_factors": [r["code"] for r in (products[i.product_id].risk_factors or [])],
+                "risk_factors": [
+                    r["code"] for r in (products[i.product_id].risk_factors or [])
+                ],
             }
             for i in items
         ],
@@ -167,7 +187,9 @@ def validate_offer_for_checkout(
     return offer
 
 
-def validate_explanation(explanation: dict, rules: list[CoverageRule], settings: Settings) -> None:
+def validate_explanation(
+    explanation: dict, rules: list[CoverageRule], settings: Settings
+) -> None:
     """Обязательная валидация backend (docs/agent-contract.md § операция 2):
     clause_ids — строгое подмножество переданных пунктов; непустой текст;
     лимит длины summary; запрет пунктов вне переданных условий."""
@@ -177,14 +199,21 @@ def validate_explanation(explanation: dict, rules: list[CoverageRule], settings:
     if unknown:
         raise validation_error(
             f"Агент вернул неизвестные пункты условий: {unknown}",
-            {"agent_error": "INVALID_RESPONSE_SCHEMA", "unknown_clause_ids": unknown},
+            {
+                "agent_error": "INVALID_RESPONSE_SCHEMA",
+                "unknown_clause_ids": unknown,
+            },
         )
     summary = explanation.get("summary", [])
     if not all(isinstance(s, str) and s.strip() for s in summary):
-        raise validation_error("Агент вернул пустое объяснение", {"agent_error": "INVALID_RESPONSE_SCHEMA"})
+        raise validation_error(
+            "Агент вернул пустое объяснение",
+            {"agent_error": "INVALID_RESPONSE_SCHEMA"},
+        )
     if len(summary) > settings.explanation_summary_limit:
         raise validation_error(
-            f"Объяснение агента превышает лимит {settings.explanation_summary_limit} пунктов",
+            "Объяснение агента превышает лимит "
+            f"{settings.explanation_summary_limit} пунктов",
             {"agent_error": "INVALID_RESPONSE_SCHEMA"},
         )
 
@@ -215,8 +244,14 @@ def build_coverage_explanation(
                 "clause_id": r.clause_id,
                 "type": r.rule_type,
                 **({"risk_code": r.risk_code} if r.risk_code else {}),
-                **({"payout_percent": r.payout_percent} if r.payout_percent is not None else {}),
-                "text": f"{r.citation}: {r.clause_text}" if r.citation else r.clause_text,
+                **(
+                    {"payout_percent": r.payout_percent}
+                    if r.payout_percent is not None
+                    else {}
+                ),
+                "text": f"{r.citation}: {r.clause_text}"
+                if r.citation
+                else r.clause_text,
             }
             for r in rules
         ],
@@ -243,7 +278,8 @@ def build_coverage_explanation(
         "agent_summary": explanation["summary"],
         "agent_clause_ids": explanation["clause_ids"],
         "summary": [
-            f"{r.clause_text} (выплата {r.payout_percent}%, максимум {r.max_payout} ₽, {r.citation})."
+            f"{r.clause_text} (выплата {r.payout_percent}%, "
+            f"максимум {r.max_payout} ₽, {r.citation})."
             for r in covered
         ]
         + [

@@ -25,6 +25,7 @@ from backend.agent.state import AgentState
 # SQLite для идемпотентности issue_policy
 # ---------------------------------------------------------------------------
 
+
 @contextmanager
 def _db() -> Generator[sqlite3.Connection]:
     """Соединение с SQLite + инициализация таблиц + коммит.
@@ -65,6 +66,7 @@ def _db() -> Generator[sqlite3.Connection]:
 # ---------------------------------------------------------------------------
 # explain_coverage: валидация цитат и генерация summary
 # ---------------------------------------------------------------------------
+
 
 def _validate_citations(
     clause_ids: list[str],
@@ -152,6 +154,7 @@ def _generate_explanation_summary(
 # Хелпер: контрактная ошибка из исключения
 # ---------------------------------------------------------------------------
 
+
 def _internal_error(state: AgentState, exc: Exception, where: str) -> dict:
     """Собирает контрактный ответ-ошибку для try/except в узлах."""
     return {
@@ -169,6 +172,7 @@ def _internal_error(state: AgentState, exc: Exception, where: str) -> dict:
 # Узлы-обработчики
 # ---------------------------------------------------------------------------
 
+
 def explain_coverage(state: AgentState) -> dict:
     """Узел POST /v1/explain-coverage (объяснение покрытия)."""
     try:
@@ -183,7 +187,8 @@ def explain_coverage(state: AgentState) -> dict:
                     "request_id": req.request_id,
                     "error": {
                         "code": "INVALID_RESPONSE_SCHEMA",
-                        "message": "Валидация цитат не пройдена: " + "; ".join(problems),
+                        "message": "Валидация цитат не пройдена: "
+                        + "; ".join(problems),
                     },
                 }
             }
@@ -290,7 +295,10 @@ def issue_policy(state: AgentState) -> dict:
                 conn.execute(
                     "INSERT INTO issued_policies (operation_id, response_json) "
                     "VALUES (?, ?)",
-                    (req.operation_id, json.dumps(response, ensure_ascii=False)),
+                    (
+                        req.operation_id,
+                        json.dumps(response, ensure_ascii=False),
+                    ),
                 )
             except sqlite3.IntegrityError:
                 # Гонка: другой запрос успел первым — читаем его ответ
@@ -307,8 +315,11 @@ def issue_policy(state: AgentState) -> dict:
         return {
             "response": {
                 "request_id": state.get("request_id"),
-                "operation_id": (state.get("validated").operation_id
-                                 if state.get("validated") else None),
+                "operation_id": (
+                    state.get("validated").operation_id
+                    if state.get("validated")
+                    else None
+                ),
                 "result": {
                     "status": "failed",
                     "error_code": "POLICY_ISSUANCE_FAILED",

@@ -8,8 +8,6 @@
   - unit-тесты на _validate_citations.
 """
 
-import pytest
-
 from backend.agent.nodes.handlers import (
     _generate_explanation_summary,
     _validate_citations,
@@ -18,11 +16,22 @@ from backend.agent.nodes.handlers import (
 from backend.agent.schemas import ExplainCoverageRequest
 
 
-def _make_request(coverage_rules: list[dict], request_id: str = "req-001") -> ExplainCoverageRequest:
+def _make_request(
+    coverage_rules: list[dict], request_id: str = "req-001"
+) -> ExplainCoverageRequest:
     return ExplainCoverageRequest(
         request_id=request_id,
-        product={"id": "prod-001", "name": "Смартфон Aurora X5", "category": "smartphones", "price": 8999},
-        insurance_product={"id": "device-protection", "name": "Защита техники", "terms_version": "1.0.0"},
+        product={
+            "id": "prod-001",
+            "name": "Смартфон Aurora X5",
+            "category": "smartphones",
+            "price": 8999,
+        },
+        insurance_product={
+            "id": "device-protection",
+            "name": "Защита техники",
+            "terms_version": "1.0.0",
+        },
         coverage_rules=coverage_rules,
     )
 
@@ -31,18 +40,29 @@ def _make_request(coverage_rules: list[dict], request_id: str = "req-001") -> Ex
 # Интеграционные тесты через explain_coverage
 # ---------------------------------------------------------------------------
 
+
 def test_explain_coverage_accepts_pydantic_models():
-    request = _make_request([
-        {"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"},
-        {"clause_id": "EXCLUSION-7", "type": "exclusion", "text": "Кража на улице"},
-    ])
+    request = _make_request(
+        [
+            {"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"},
+            {
+                "clause_id": "EXCLUSION-7",
+                "type": "exclusion",
+                "text": "Кража на улице",
+            },
+        ]
+    )
     result = explain_coverage({"validated": request})
     assert "error" not in result["response"]
-    assert result["response"]["explanation"]["clause_ids"] == ["COVERAGE-1", "EXCLUSION-7"]
+    assert result["response"]["explanation"]["clause_ids"] == [
+        "COVERAGE-1",
+        "EXCLUSION-7",
+    ]
 
 
 def test_explain_coverage_catches_hallucinated_citation(monkeypatch):
     """Ключевой тест ревью: галлюцинация ловится в узле, а не в валидаторе напрямую."""
+
     def fake_generator(rules, max_items=6):
         return ["Фейковое"], ["INVALID-999"]
 
@@ -50,7 +70,9 @@ def test_explain_coverage_catches_hallucinated_citation(monkeypatch):
         "backend.agent.nodes.handlers._generate_explanation_summary",
         fake_generator,
     )
-    request = _make_request([{"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"}])
+    request = _make_request(
+        [{"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"}]
+    )
     result = explain_coverage({"validated": request})
     assert result["response"]["error"]["code"] == "INVALID_RESPONSE_SCHEMA"
     assert "unknown:INVALID-999" in result["response"]["error"]["message"]
@@ -64,14 +86,18 @@ def test_explain_coverage_catches_duplicate_citation(monkeypatch):
         "backend.agent.nodes.handlers._generate_explanation_summary",
         fake_generator,
     )
-    request = _make_request([{"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"}])
+    request = _make_request(
+        [{"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"}]
+    )
     result = explain_coverage({"validated": request})
     assert result["response"]["error"]["code"] == "INVALID_RESPONSE_SCHEMA"
     assert "duplicate:COVERAGE-1" in result["response"]["error"]["message"]
 
 
 def test_explain_coverage_has_no_recommendation_field():
-    request = _make_request([{"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"}])
+    request = _make_request(
+        [{"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"}]
+    )
     result = explain_coverage({"validated": request})
     assert "recommendation" not in result["response"]
 
@@ -80,26 +106,62 @@ def test_explain_coverage_has_no_recommendation_field():
 # Строгий лимит summary <= max_items
 # ---------------------------------------------------------------------------
 
+
 def test_summary_respects_strict_limit():
     """Суммарная длина summary строго <= max_items, даже если правил больше."""
     rules = (
-        [{"clause_id": f"EXCLUSION-{i}", "type": "exclusion", "text": f"Искл {i}"} for i in range(1, 9)]
-        + [{"clause_id": f"LIMIT-{i}", "type": "limit", "text": f"Лим {i}"} for i in range(1, 3)]
-        + [{"clause_id": f"COVERAGE-{i}", "type": "coverage", "text": f"Покр {i}"} for i in range(1, 8)]
+        [
+            {
+                "clause_id": f"EXCLUSION-{i}",
+                "type": "exclusion",
+                "text": f"Искл {i}",
+            }
+            for i in range(1, 9)
+        ]
+        + [
+            {"clause_id": f"LIMIT-{i}", "type": "limit", "text": f"Лим {i}"}
+            for i in range(1, 3)
+        ]
+        + [
+            {
+                "clause_id": f"COVERAGE-{i}",
+                "type": "coverage",
+                "text": f"Покр {i}",
+            }
+            for i in range(1, 8)
+        ]
     )
     summary, clause_ids = _generate_explanation_summary(rules, max_items=6)
 
     assert len(summary) <= 6
-    # clause_ids — все переданные, даже если не попали в summary (backend валидирует subset)
+    # clause_ids — все переданные, даже если не попали в summary
+    # (backend валидирует subset)
     assert len(clause_ids) == len(rules)
 
 
 def test_priority_exclusion_first():
-    """Исключения занимают summary первыми; limit/coverage — только если осталось место."""
+    """Исключения занимают summary первыми.
+
+    limit/coverage попадают туда, только если осталось место.
+    """
     rules = (
-        [{"clause_id": f"EXCLUSION-{i}", "type": "exclusion", "text": f"Искл {i}"} for i in range(1, 4)]
+        [
+            {
+                "clause_id": f"EXCLUSION-{i}",
+                "type": "exclusion",
+                "text": f"Искл {i}",
+            }
+            for i in range(1, 4)
+        ]
         + [{"clause_id": "LIMIT-1", "type": "limit", "text": "Лим"}]
-        + [{"clause_id": f"COVERAGE-{i}", "type": "coverage", "text": f"Покр {i}"} for i in range(1, 10)]
+        + [
+            {
+                "clause_id": f"COVERAGE-{i}",
+                "type": "coverage",
+                "text": f"Покр {i}",
+            }
+            for i in range(1, 10)
+        ]
     )
     summary, _ = _generate_explanation_summary(rules, max_items=6)
 
@@ -118,9 +180,23 @@ def test_real_data_all_exclusions_fit_but_no_coverage():
     лимите. Тест фиксирует поведение, чтобы его нельзя было случайно сломать.
     """
     rules = (
-        [{"clause_id": f"EXCLUSION-{i}", "type": "exclusion", "text": f"Искл {i}"} for i in range(7, 13)]
+        [
+            {
+                "clause_id": f"EXCLUSION-{i}",
+                "type": "exclusion",
+                "text": f"Искл {i}",
+            }
+            for i in range(7, 13)
+        ]
         + [{"clause_id": "LIMIT-1", "type": "limit", "text": "Лимит"}]
-        + [{"clause_id": f"COVERAGE-{i}", "type": "coverage", "text": f"Покр {i}"} for i in range(1, 7)]
+        + [
+            {
+                "clause_id": f"COVERAGE-{i}",
+                "type": "coverage",
+                "text": f"Покр {i}",
+            }
+            for i in range(1, 7)
+        ]
     )
     summary, _ = _generate_explanation_summary(rules, max_items=6)
 
@@ -134,7 +210,11 @@ def test_real_data_all_exclusions_fit_but_no_coverage():
 def test_few_exclusions_leave_room_for_coverage():
     """Если исключений мало — в summary попадают и limit, и покрытия."""
     rules = [
-        {"clause_id": "EXCLUSION-7", "type": "exclusion", "text": "Кража на улице"},
+        {
+            "clause_id": "EXCLUSION-7",
+            "type": "exclusion",
+            "text": "Кража на улице",
+        },
         {"clause_id": "LIMIT-1", "type": "limit", "text": "Не более 50 000 ₽"},
         {"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"},
         {"clause_id": "COVERAGE-2", "type": "coverage", "text": "Жидкость"},
@@ -166,6 +246,7 @@ def test_zero_budget_returns_empty_summary():
 # Unit-тесты _validate_citations
 # ---------------------------------------------------------------------------
 
+
 def test_validate_citations_ok():
     rules = [
         {"clause_id": "COVERAGE-1", "type": "coverage", "text": "..."},
@@ -176,12 +257,16 @@ def test_validate_citations_ok():
 
 def test_validate_citations_unknown_id():
     rules = [{"clause_id": "COVERAGE-1", "type": "coverage", "text": "..."}]
-    assert _validate_citations(["COVERAGE-1", "EXCLUSION-99"], rules) == ["unknown:EXCLUSION-99"]
+    assert _validate_citations(["COVERAGE-1", "EXCLUSION-99"], rules) == [
+        "unknown:EXCLUSION-99"
+    ]
 
 
 def test_validate_citations_duplicate():
     rules = [{"clause_id": "COVERAGE-1", "type": "coverage", "text": "..."}]
-    assert "duplicate:COVERAGE-1" in _validate_citations(["COVERAGE-1", "COVERAGE-1"], rules)
+    assert "duplicate:COVERAGE-1" in _validate_citations(
+        ["COVERAGE-1", "COVERAGE-1"], rules
+    )
 
 
 def test_validate_citations_empty_with_rules():

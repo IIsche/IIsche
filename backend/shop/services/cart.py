@@ -5,6 +5,7 @@
 - unit_price фиксируется как снимок при добавлении (ADR-5);
 - состав корзины хэшируется для инвалидации офферов.
 """
+
 import hashlib
 import uuid
 
@@ -12,7 +13,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import now_tz
-from ..errors import cart_already_checked_out, cart_not_found, item_not_found, validation_error
+from ..errors import (
+    cart_already_checked_out,
+    cart_not_found,
+    item_not_found,
+)
 from ..models import Cart, CartItem, Product
 
 
@@ -43,7 +48,9 @@ def items_total(items: list[CartItem]) -> int:
     return sum(item.unit_price * item.quantity for item in items)
 
 
-def cart_to_dict(cart: Cart, items: list[CartItem], products: dict[str, Product]) -> dict:
+def cart_to_dict(
+    cart: Cart, items: list[CartItem], products: dict[str, Product]
+) -> dict:
     return {
         "id": cart.id,
         "status": cart.status,
@@ -62,11 +69,15 @@ def cart_to_dict(cart: Cart, items: list[CartItem], products: dict[str, Product]
     }
 
 
-def add_item(session: Session, cart_id: str, product_id: str, quantity: int) -> tuple[Cart, list[CartItem]]:
+def add_item(
+    session: Session, cart_id: str, product_id: str, quantity: int
+) -> tuple[Cart, list[CartItem]]:
     cart = get_cart(session, cart_id)
     if cart.status != "active":
         raise cart_already_checked_out()
-    product = session.scalar(select(Product).where(Product.id == product_id, Product.is_active.is_(True)))
+    product = session.scalar(
+        select(Product).where(Product.id == product_id, Product.is_active.is_(True))
+    )
     if product is None:
         from ..errors import product_not_found
 
@@ -81,8 +92,13 @@ def add_item(session: Session, cart_id: str, product_id: str, quantity: int) -> 
             return cart, get_cart_items(session, cart_id)
 
     session.add(
-        CartItem(id=new_id("item"), cart_id=cart_id, product_id=product_id,
-                 quantity=quantity, unit_price=product.price)
+        CartItem(
+            id=new_id("item"),
+            cart_id=cart_id,
+            product_id=product_id,
+            quantity=quantity,
+            unit_price=product.price,
+        )
     )
     cart.updated_at = now_tz().isoformat()
     session.commit()
@@ -93,7 +109,9 @@ def patch_item(session: Session, cart_id: str, item_id: str, quantity: int):
     cart = get_cart(session, cart_id)
     if cart.status != "active":
         raise cart_already_checked_out()
-    item = session.scalar(select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart_id))
+    item = session.scalar(
+        select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart_id)
+    )
     if item is None:
         raise item_not_found()
     item.quantity = quantity
@@ -104,7 +122,9 @@ def patch_item(session: Session, cart_id: str, item_id: str, quantity: int):
 
 def remove_item(session: Session, cart_id: str, item_id: str):
     cart = get_cart(session, cart_id)
-    item = session.scalar(select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart_id))
+    item = session.scalar(
+        select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart_id)
+    )
     if item is None:
         raise item_not_found()
     session.delete(item)

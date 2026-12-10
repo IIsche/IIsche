@@ -10,6 +10,7 @@ LIMIT-1 (выплата не превышает страховую сумму) �
 EXCLUSION-0 (событие вне срока страхования) проверяется калькулятором
 по coverage_start/coverage_end и не привязан к risk_code.
 """
+
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -56,7 +57,9 @@ def event_rules_from_coverage_rules(
             raise ValueError(f"duplicate CoverageRule for risk_code {code}")
         if item.rule_type == "coverage":
             if item.payout_percent is None or item.max_payout is None:
-                raise ValueError(f"{item.clause_id}: coverage rule requires percentages")
+                raise ValueError(
+                    f"{item.clause_id}: coverage rule requires percentages"
+                )
             covered = True
             ratio = Decimal(item.payout_percent) / Decimal(100)
             max_amount = Decimal(item.max_payout)
@@ -65,7 +68,9 @@ def event_rules_from_coverage_rules(
             ratio = Decimal("0")
             max_amount = Decimal("0")
         clause_id = item.clause_id or clause_for(code)[0]
-        citation = item.citation or clause_for(code)[1] or f"П. {_clause_code(item.citation)}"
+        citation = (
+            item.citation or clause_for(code)[1] or f"П. {_clause_code(item.citation)}"
+        )
         rules[code] = EventRule(
             code=code,
             name=code,

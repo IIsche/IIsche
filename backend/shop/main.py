@@ -8,6 +8,7 @@
 (по умолчанию http://127.0.0.1:8100; asgi://stub — встроенная заглушка агента),
 AGENT_TIMEOUT_SECONDS, PREMIUM_PERCENT, OFFER_TTL_MINUTES.
 """
+
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -98,7 +99,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/v1/products/{product_id}", tags=["catalog"])
     def get_product(product_id: str, session=Depends(get_session)):
-        return catalog_service.product_to_dict(catalog_service.get_product(session, product_id))
+        return catalog_service.product_to_dict(
+            catalog_service.get_product(session, product_id)
+        )
 
     # ---------- 4. объяснение покрытия (ИИ-сценарий) ----------
     @app.get("/api/v1/products/{product_id}/coverage", tags=["catalog", "insurance"])
@@ -107,7 +110,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         session=Depends(get_session),
         agent=Depends(get_agent),
     ):
-        return insurance_service.build_coverage_explanation(session, app.state.settings, agent, product_id)
+        return insurance_service.build_coverage_explanation(
+            session, app.state.settings, agent, product_id
+        )
 
     # ---------- 5–9. корзина ----------
     @app.post("/api/v1/carts", status_code=201, tags=["cart"])
@@ -124,12 +129,19 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.post("/api/v1/carts/{cart_id}/items", status_code=201, tags=["cart"])
     def add_item(cart_id: str, body: AddCartItemRequest, session=Depends(get_session)):
-        cart, items = cart_service.add_item(session, cart_id, body.product_id, body.quantity)
+        cart, items = cart_service.add_item(
+            session, cart_id, body.product_id, body.quantity
+        )
         products = cart_service.load_products_map(session, items)
         return {"cart": cart_service.cart_to_dict(cart, items, products)}
 
     @app.patch("/api/v1/carts/{cart_id}/items/{item_id}", tags=["cart"])
-    def patch_item(cart_id: str, item_id: str, body: PatchCartItemRequest, session=Depends(get_session)):
+    def patch_item(
+        cart_id: str,
+        item_id: str,
+        body: PatchCartItemRequest,
+        session=Depends(get_session),
+    ):
         cart, items = cart_service.patch_item(session, cart_id, item_id, body.quantity)
         products = cart_service.load_products_map(session, items)
         return {"cart": cart_service.cart_to_dict(cart, items, products)}
@@ -141,7 +153,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {"cart": cart_service.cart_to_dict(cart, items, products)}
 
     # ---------- 10. страховой оффер ----------
-    @app.post("/api/v1/carts/{cart_id}/insurance-offer", status_code=201, tags=["insurance"])
+    @app.post(
+        "/api/v1/carts/{cart_id}/insurance-offer",
+        status_code=201,
+        tags=["insurance"],
+    )
     def create_insurance_offer(
         cart_id: str,
         body: Optional[InsuranceOfferRequest] = None,
@@ -224,7 +240,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise ClaimsApiError(
                 409,
                 "POLICY_NOT_ACTIVE",
-                f"Полис {policy.id} в статусе {policy.status}, заявление не принимается",
+                f"Полис {policy.id} в статусе {policy.status}, "
+                "заявление не принимается",
                 {"order_id": order.id, "policy_id": policy.id},
             )
 

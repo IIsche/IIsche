@@ -5,6 +5,7 @@
 смена статуса оффера. Выпуск полиса — после фиксации заказа: backend сохраняет
 фактический результат (issued/failed) и не теряет заказ при сбое агента.
 """
+
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -15,7 +16,6 @@ from ..config import Settings, now_tz
 from ..errors import (
     agent_unavailable,
     policy_issuance_failed,
-    validation_error,
 )
 from ..models import InsuranceOffer, Order, OrderItem, Policy
 from ..schemas import CheckoutRequest
@@ -65,7 +65,10 @@ def order_to_dict(session: Session, order: Order) -> dict:
         "items_total": order.items_total,
         "policy_total": order.policy_total,
         "grand_total": order.grand_total,
-        "customer": {"name": order.customer_name, "contact": order.customer_contact},
+        "customer": {
+            "name": order.customer_name,
+            "contact": order.customer_contact,
+        },
         "items": [
             {
                 "product_id": item.product_id,
@@ -92,8 +95,14 @@ def policy_to_dict(policy: Policy) -> dict:
         "ends_at": policy.ends_at,
         "terms_version": policy.terms_version,
         "issued_at": policy.issued_at,
-        **({"error_code": policy.error_code, "error_message": policy.error_message}
-           if policy.error_code else {}),
+        **(
+            {
+                "error_code": policy.error_code,
+                "error_message": policy.error_message,
+            }
+            if policy.error_code
+            else {}
+        ),
     }
 
 
@@ -106,14 +115,16 @@ def checkout(
     idempotency_key: str,
 ) -> tuple[dict, int]:
     """Возвращает (response_body, http_status). 200 — повтор с тем же ключом."""
-    existing = session.scalar(select(Order).where(Order.idempotency_key == idempotency_key))
+    existing = session.scalar(
+        select(Order).where(Order.idempotency_key == idempotency_key)
+    )
     if existing is not None:
         existing_policy = get_policy_by_order(session, existing.id)
         if existing_policy is not None:
             ensure_policy_registered(session, registry, existing, existing_policy)
         return {"order": order_to_dict(session, existing)}, 200
 
-    from .cart import get_cart, get_cart_items
+    from .cart import get_cart
 
     cart = get_cart(session, body.cart_id)  # 404 CART_NOT_FOUND
     items = get_cart_items(session, body.cart_id)
@@ -167,7 +178,9 @@ def checkout(
         )
     cart.status = "checked_out"
     if offer is not None:
-        offer.status = "accepted" if body.insurance_decision == "accepted" else "declined"
+        offer.status = (
+            "accepted" if body.insurance_decision == "accepted" else "declined"
+        )
 
     policy: Policy | None = None
     if offer is not None and body.insurance_decision == "accepted":
@@ -182,7 +195,9 @@ def checkout(
             premium=offer.premium,
             coverage_amount=offer.coverage_amount,
             starts_at=starts_at.isoformat(),
-            ends_at=(starts_at + timedelta(days=insurance.coverage_period_days)).isoformat(),
+            ends_at=(
+                starts_at + timedelta(days=insurance.coverage_period_days)
+            ).isoformat(),
             terms_version=offer.terms_version,
             external_operation_id=f"issue-{order.id}",
             created_at=now,
@@ -213,7 +228,10 @@ def checkout(
             "name": products[insured_item.product_id].name,
             "price": insured_item.unit_price,
         },
-        "customer": {"name": order.customer_name, "contact": order.customer_contact},
+        "customer": {
+            "name": order.customer_name,
+            "contact": order.customer_contact,
+        },
     }
     try:
         result = agent.issue_policy(payload)
@@ -224,7 +242,11 @@ def checkout(
         order.status = "completed"
         session.commit()
         raise agent_unavailable(
-            {"order_id": order.id, "policy_id": policy.id, "agent_error": str(exc)}
+            {
+                "order_id": order.id,
+                "policy_id": policy.id,
+                "agent_error": str(exc),
+            }
         )
     except AgentError as exc:
         policy.status = "failed"
@@ -233,7 +255,11 @@ def checkout(
         order.status = "completed"
         session.commit()
         raise policy_issuance_failed(
-            {"order_id": order.id, "policy_id": policy.id, "agent_error": exc.code}
+            {
+                "order_id": order.id,
+                "policy_id": policy.id,
+                "agent_error": exc.code,
+            }
         )
 
     if result["status"] == "issued":
@@ -243,7 +269,10 @@ def checkout(
         order.status = "completed"
         session.commit()
         ensure_policy_registered(session, registry, order, policy)
-        return {"order": order_to_dict(session, order), "policy": policy_to_dict(policy)}, 201
+        return {
+            "order": order_to_dict(session, order),
+            "policy": policy_to_dict(policy),
+        }, 201
 
     # Явный отказ агента (status == "failed")
     policy.status = "failed"

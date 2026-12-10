@@ -4,6 +4,7 @@
 Деньги — целые рубли (int), валюта отдельным полем. Даты — ISO 8601 с tz.
 JSON-поля (attributes, risk_factors, applicable_categories) хранятся как текст.
 """
+
 from sqlalchemy import JSON, Boolean, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,7 +35,9 @@ class InsuranceProduct(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    applicable_categories: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    applicable_categories: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list
+    )
     premium_rule: Mapped[str] = mapped_column(String(50), nullable=False)
     premium_percent: Mapped[int] = mapped_column(Integer, nullable=False)
     coverage_amount: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -50,7 +53,9 @@ class CoverageRule(Base):
     insurance_product_id: Mapped[str] = mapped_column(String(32), nullable=False)
     clause_id: Mapped[str] = mapped_column(String(40), nullable=False)
     clause_text: Mapped[str] = mapped_column(Text, nullable=False)
-    rule_type: Mapped[str] = mapped_column(String(20), nullable=False)  # coverage|limit|exclusion
+    rule_type: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # coverage|limit|exclusion
     risk_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     payout_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_payout: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -103,7 +108,9 @@ class Order(Base):
     grand_total: Mapped[int] = mapped_column(Integer, nullable=False)
     customer_name: Mapped[str] = mapped_column(String(200), nullable=False)
     customer_contact: Mapped[str] = mapped_column(String(200), nullable=False)
-    idempotency_key: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    idempotency_key: Mapped[str] = mapped_column(
+        String(100), nullable=False, unique=True
+    )
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
 

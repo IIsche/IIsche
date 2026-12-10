@@ -56,6 +56,17 @@ python -m pytest
 python tests/harness/run_tests.py --report report.json
 ```
 
+## Стиль кода
+
+Код следует PEP 8: `line-length = 88` (PEP 8 допускает длину до 99 по
+соглашению команды), одинаковые кавычки, импорты отсортированы по группам.
+Правила зафиксированы в `pyproject.toml`, проверка и автоформат:
+
+```bash
+python -m ruff check .
+python -m ruff format .
+```
+
 ## Архитектурные решения
 
 1. **FastAPI + SQLite** — быстрый запуск MVP, минимум инфраструктуры.

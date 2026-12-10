@@ -1,4 +1,6 @@
-"""Сборка графа LangGraph: route_intent -> {recommend|explain|issue}_policy | error_handler.
+"""Сборка графа LangGraph.
+
+route_intent -> {recommend|explain|issue}_policy | error_handler.
 
 Топология:
 
@@ -49,7 +51,12 @@ def build_agent_graph():
     )
 
     # Все обработчики завершают граф
-    for node in ("recommend_policy", "explain_coverage", "issue_policy", "error_handler"):
+    for node in (
+        "recommend_policy",
+        "explain_coverage",
+        "issue_policy",
+        "error_handler",
+    ):
         builder.add_edge(node, END)
 
     return builder.compile()
@@ -65,7 +72,10 @@ def run_agent(payload: dict, endpoint: str | None = None) -> dict:
     final_state = agent_graph.invoke(initial)
     return final_state.get("response") or {
         "request_id": payload.get("request_id"),
-        "error": {"code": "INVALID_RESPONSE_SCHEMA", "message": "Граф не вернул response"},
+        "error": {
+            "code": "INVALID_RESPONSE_SCHEMA",
+            "message": "Граф не вернул response",
+        },
     }
 
 

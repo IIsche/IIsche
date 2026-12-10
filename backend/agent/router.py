@@ -84,7 +84,9 @@ def route_intent(state: AgentState) -> AgentState:
             "intent": None,
             "validation_error": {
                 "code": "INVALID_RESPONSE_SCHEMA",
-                "message": "Не удалось определить назначение запроса (recommend/explain/issue)",
+                "message": (
+                    "Не удалось определить назначение запроса (recommend/explain/issue)"
+                ),
             },
         }
 

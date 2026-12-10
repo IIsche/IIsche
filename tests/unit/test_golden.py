@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Слой 1: golden-тесты G1–G12 + все 12 кодов событий (harness § 4)."""
+
 from datetime import date
 
 import pytest
@@ -9,11 +10,20 @@ from tests.factories import D, assert_result, make_event, make_policy
 from tests.golden_data import GOLDEN
 
 CLAUSE_ID_BY_NUMBER = {
-    "2.1": "COVERAGE-1", "2.2": "COVERAGE-2", "2.3": "COVERAGE-3",
-    "2.4": "COVERAGE-4", "2.5": "COVERAGE-5", "2.6": "COVERAGE-6",
-    "3.4": "EXCLUSION-7", "3.5": "EXCLUSION-8", "3.6": "EXCLUSION-9",
-    "3.7": "EXCLUSION-10", "3.8": "EXCLUSION-11", "3.9": "EXCLUSION-12",
-    "4.1": "FRANCHISE-1", "4.2": "ZERO-LOSS-1",
+    "2.1": "COVERAGE-1",
+    "2.2": "COVERAGE-2",
+    "2.3": "COVERAGE-3",
+    "2.4": "COVERAGE-4",
+    "2.5": "COVERAGE-5",
+    "2.6": "COVERAGE-6",
+    "3.4": "EXCLUSION-7",
+    "3.5": "EXCLUSION-8",
+    "3.6": "EXCLUSION-9",
+    "3.7": "EXCLUSION-10",
+    "3.8": "EXCLUSION-11",
+    "3.9": "EXCLUSION-12",
+    "4.1": "FRANCHISE-1",
+    "4.2": "ZERO-LOSS-1",
 }
 
 
@@ -28,7 +38,9 @@ def test_golden(case, rules):
     assert res.citation.startswith("П.")
 
     steps = {s.step: s.value for s in res.breakdown}
-    assert set(steps) == set(case["steps"]), "breakdown must contain exactly the expected steps"
+    assert set(steps) == set(case["steps"]), (
+        "breakdown must contain exactly the expected steps"
+    )
     for name, value in case["steps"].items():
         assert steps[name] == D(value), f"step {name}: {steps[name]} != {value}"
     # Инвариант 8: последний шаг расшифровки равен итогу.

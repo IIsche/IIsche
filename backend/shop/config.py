@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Настройки магазина. Переопределяются переменными окружения."""
+
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta, timezone
 
 # Часовой пояс контура: Екатеринбург (UTC+5). Даты — ISO 8601 с tz.
@@ -32,7 +33,9 @@ class Settings:
                 os.getenv("AGENT_TIMEOUT_SECONDS", cls.agent_timeout_seconds)
             ),
             premium_percent=int(os.getenv("PREMIUM_PERCENT", cls.premium_percent)),
-            offer_ttl_minutes=int(os.getenv("OFFER_TTL_MINUTES", cls.offer_ttl_minutes)),
+            offer_ttl_minutes=int(
+                os.getenv("OFFER_TTL_MINUTES", cls.offer_ttl_minutes)
+            ),
         )
 
 

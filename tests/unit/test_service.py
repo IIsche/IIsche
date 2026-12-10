@@ -31,6 +31,7 @@ def client(monkeypatch, tmp_path):
 # Happy path через HTTP
 # ---------------------------------------------------------------------------
 
+
 def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
@@ -41,18 +42,22 @@ def test_recommend_policy_happy_path(client):
     payload = {
         "request_id": "req-001",
         "cart_id": "cart-001",
-        "items": [{
-            "product_id": "prod-001",
-            "name": "Смартфон Aurora X5",
-            "category": "smartphones",
-            "price": 8999,
-            "risk_factors": ["FALL", "LIQUID"],
-        }],
-        "available_insurance_products": [{
-            "id": "device-protection",
-            "name": "Защита техники",
-            "applicable_categories": ["smartphones", "laptops"],
-        }],
+        "items": [
+            {
+                "product_id": "prod-001",
+                "name": "Смартфон Aurora X5",
+                "category": "smartphones",
+                "price": 8999,
+                "risk_factors": ["FALL", "LIQUID"],
+            }
+        ],
+        "available_insurance_products": [
+            {
+                "id": "device-protection",
+                "name": "Защита техники",
+                "applicable_categories": ["smartphones", "laptops"],
+            }
+        ],
     }
     r = client.post("/v1/recommend-policy", json=payload)
     assert r.status_code == 200
@@ -65,11 +70,24 @@ def test_recommend_policy_happy_path(client):
 def test_explain_coverage_happy_path(client):
     payload = {
         "request_id": "req-002",
-        "product": {"id": "prod-001", "name": "Смартфон", "category": "smartphones", "price": 8999},
-        "insurance_product": {"id": "device-protection", "name": "Защита", "terms_version": "1.0.0"},
+        "product": {
+            "id": "prod-001",
+            "name": "Смартфон",
+            "category": "smartphones",
+            "price": 8999,
+        },
+        "insurance_product": {
+            "id": "device-protection",
+            "name": "Защита",
+            "terms_version": "1.0.0",
+        },
         "coverage_rules": [
             {"clause_id": "COVERAGE-1", "type": "coverage", "text": "Падение"},
-            {"clause_id": "EXCLUSION-7", "type": "exclusion", "text": "Кража на улице"},
+            {
+                "clause_id": "EXCLUSION-7",
+                "type": "exclusion",
+                "text": "Кража на улице",
+            },
         ],
     }
     r = client.post("/v1/explain-coverage", json=payload)
@@ -77,7 +95,10 @@ def test_explain_coverage_happy_path(client):
     body = r.json()
     assert body["request_id"] == "req-002"
     assert len(body["explanation"]["summary"]) == 2
-    assert set(body["explanation"]["clause_ids"]) == {"COVERAGE-1", "EXCLUSION-7"}
+    assert set(body["explanation"]["clause_ids"]) == {
+        "COVERAGE-1",
+        "EXCLUSION-7",
+    }
 
 
 def test_issue_policy_happy_path_and_idempotency(client):
@@ -92,7 +113,11 @@ def test_issue_policy_happy_path_and_idempotency(client):
             "coverage_period_days": 365,
             "terms_version": "1.0.0",
         },
-        "insured_item": {"product_id": "prod-001", "name": "Смартфон", "price": 8999},
+        "insured_item": {
+            "product_id": "prod-001",
+            "name": "Смартфон",
+            "price": 8999,
+        },
         "customer": {"name": "Иван", "contact": "ivan@example.com"},
     }
     r1 = client.post("/v1/issue-policy", json=payload).json()
@@ -106,6 +131,7 @@ def test_issue_policy_happy_path_and_idempotency(client):
 # ---------------------------------------------------------------------------
 # Контрактные ошибки через HTTP (200 + error, а не 422/500)
 # ---------------------------------------------------------------------------
+
 
 def test_recommend_policy_invalid_payload_returns_contract_error(client):
     """Пустой items -> router отклонит схему -> контрактная ошибка."""
@@ -137,6 +163,7 @@ def test_json_array_instead_of_object_returns_contract_error(client):
 # ---------------------------------------------------------------------------
 # «Герметичность» узлов: битый state -> INTERNAL_ERROR, не исключение
 # ---------------------------------------------------------------------------
+
 
 def test_recommend_policy_does_not_raise_on_broken_state():
     result = recommend_policy({"request_id": "x", "validated": None})

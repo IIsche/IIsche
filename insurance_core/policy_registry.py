@@ -10,6 +10,7 @@
 Деньги в реестре — целые рубли (data-model.md); расчёт выплаты — Decimal
 в insurance_core.payout_calculator.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,7 +26,15 @@ from pydantic import BaseModel, Field, model_validator
 
 from . import config
 from .coverage_rules import CoverageRule, event_rules_from_coverage_rules
-from .models import EventClaim, EventRule, FranchiseSpec, PayoutResult, PolicySnapshot, Step, WearSpec
+from .models import (
+    EventClaim,
+    EventRule,
+    FranchiseSpec,
+    PayoutResult,
+    PolicySnapshot,
+    Step,
+    WearSpec,
+)
 from .payout_calculator import amount_to_rub
 from .risk_codes import RISK_CODES, canonical_risk_code
 
@@ -108,6 +117,7 @@ class RegistryError(Exception):
 # Входные/выходные модели
 # ---------------------------------------------------------------------------
 
+
 class PolicyCreate(BaseModel):
     """Создание полиса с неизменяемым снимком условий."""
 
@@ -139,7 +149,9 @@ class PolicyCreate(BaseModel):
             if self.ends_at <= self.starts_at:
                 raise ValueError("ends_at must be after starts_at")
         except TypeError as exc:
-            raise ValueError("starts_at и ends_at должны иметь одинаковую таймзону") from exc
+            raise ValueError(
+                "starts_at и ends_at должны иметь одинаковую таймзону"
+            ) from exc
         return self
 
 
@@ -210,6 +222,7 @@ class ClaimList(BaseModel):
 # ---------------------------------------------------------------------------
 # Реестр
 # ---------------------------------------------------------------------------
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -290,21 +303,37 @@ class PolicyRegistry:
                     INSERT INTO policies (
                         id, policy_number, order_id, insurance_product_id, status,
                         premium, coverage_amount, starts_at, ends_at, terms_version,
-                        insured_item_price, purchased_at, franchise_type, franchise_value,
+                        insured_item_price, purchased_at, franchise_type,
+                        franchise_value,
                         wear_rate_per_month, wear_min_residual, external_operation_id,
                         document_path, error_code, error_message, created_at, issued_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    )
                     """,
                     (
-                        data.id, data.policy_number, data.order_id,
-                        data.insurance_product_id, data.status, data.premium,
-                        data.coverage_amount, data.starts_at.isoformat(),
-                        data.ends_at.isoformat(), data.terms_version,
-                        data.insured_item_price, data.purchased_at.isoformat(),
-                        data.franchise.type, str(data.franchise.value),
-                        str(data.wear.rate_per_month), str(data.wear.min_residual),
-                        data.external_operation_id, data.document_path,
-                        data.error_code, data.error_message, now,
+                        data.id,
+                        data.policy_number,
+                        data.order_id,
+                        data.insurance_product_id,
+                        data.status,
+                        data.premium,
+                        data.coverage_amount,
+                        data.starts_at.isoformat(),
+                        data.ends_at.isoformat(),
+                        data.terms_version,
+                        data.insured_item_price,
+                        data.purchased_at.isoformat(),
+                        data.franchise.type,
+                        str(data.franchise.value),
+                        str(data.wear.rate_per_month),
+                        str(data.wear.min_residual),
+                        data.external_operation_id,
+                        data.document_path,
+                        data.error_code,
+                        data.error_message,
+                        now,
                         now if data.status == "issued" else None,
                     ),
                 )
@@ -317,9 +346,16 @@ class PolicyRegistry:
                     """,
                     [
                         (
-                            data.id, term.clause_id, term.clause_text, term.rule_type,
-                            canonical_risk_code(term.risk_code) if term.risk_code else None,
-                            term.payout_percent, term.max_payout, term.citation,
+                            data.id,
+                            term.clause_id,
+                            term.clause_text,
+                            term.rule_type,
+                            canonical_risk_code(term.risk_code)
+                            if term.risk_code
+                            else None,
+                            term.payout_percent,
+                            term.max_payout,
+                            term.citation,
                             term.terms_version,
                         )
                         for term in data.terms
@@ -348,7 +384,10 @@ class PolicyRegistry:
             terms_version=row["terms_version"],
             insured_item_price=row["insured_item_price"],
             purchased_at=date.fromisoformat(row["purchased_at"]),
-            franchise=FranchiseSpec(type=row["franchise_type"], value=Decimal(row["franchise_value"])),
+            franchise=FranchiseSpec(
+                type=row["franchise_type"],
+                value=Decimal(row["franchise_value"]),
+            ),
             wear=WearSpec(
                 rate_per_month=Decimal(row["wear_rate_per_month"]),
                 min_residual=Decimal(row["wear_min_residual"]),
@@ -358,7 +397,9 @@ class PolicyRegistry:
             error_code=row["error_code"],
             error_message=row["error_message"],
             created_at=datetime.fromisoformat(row["created_at"]),
-            issued_at=datetime.fromisoformat(row["issued_at"]) if row["issued_at"] else None,
+            issued_at=datetime.fromisoformat(row["issued_at"])
+            if row["issued_at"]
+            else None,
             terms_count=row["terms_count"],
         )
 
@@ -366,7 +407,9 @@ class PolicyRegistry:
         with self._connection() as conn:
             row = conn.execute(
                 """
-                SELECT p.*, (SELECT COUNT(*) FROM policy_terms t WHERE t.policy_id = p.id) AS terms_count
+                SELECT p.*,
+                       (SELECT COUNT(*) FROM policy_terms t
+                        WHERE t.policy_id = p.id) AS terms_count
                 FROM policies p WHERE p.id = ?
                 """,
                 (policy_id,),
@@ -470,11 +513,22 @@ class PolicyRegistry:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    claim_id, policy_id, canonical_risk_code(event.event_code),
-                    occurred_at.isoformat(), str(event.damage_amount), description,
-                    result.verdict, str(result.amount), result.reason_code,
-                    result.clause_code, result.clause_id, result.citation,
-                    result.clause_text, result.terms_version, breakdown_json, now,
+                    claim_id,
+                    policy_id,
+                    canonical_risk_code(event.event_code),
+                    occurred_at.isoformat(),
+                    str(event.damage_amount),
+                    description,
+                    result.verdict,
+                    str(result.amount),
+                    result.reason_code,
+                    result.clause_code,
+                    result.clause_id,
+                    result.citation,
+                    result.clause_text,
+                    result.terms_version,
+                    breakdown_json,
+                    now,
                 ),
             )
         claim = self.get_claim(claim_id)
@@ -483,13 +537,16 @@ class PolicyRegistry:
 
     def get_claim(self, claim_id: str) -> ClaimOut | None:
         with self._connection() as conn:
-            row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM claims WHERE id = ?", (claim_id,)
+            ).fetchone()
         return self._claim_from_row(row) if row else None
 
     def list_claims(self, policy_id: str) -> list[ClaimOut]:
         with self._connection() as conn:
             rows = conn.execute(
-                "SELECT * FROM claims WHERE policy_id = ? ORDER BY created_at DESC, id DESC",
+                "SELECT * FROM claims WHERE policy_id = ? "
+                "ORDER BY created_at DESC, id DESC",
                 (policy_id,),
             ).fetchall()
         return [self._claim_from_row(row) for row in rows]

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Импорт приложения не должен создавать экземпляр и файлы баз данных."""
+
 import os
 from pathlib import Path
 import subprocess

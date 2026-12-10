@@ -7,11 +7,18 @@
 Это позволяет представлять некорректные входы в тестах и маппить error -> 422
 на уровне API.
 """
+
 from datetime import date
 from decimal import Decimal
 from typing import Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+)
 
 from . import config
 from .risk_codes import canonical_risk_code

@@ -2,7 +2,8 @@
 """Интеграционный harness: 40 тестовых событий (ТЗ 7.1/7.3/7.4).
 
 Запуск:
-  python tests/harness/run_tests.py --cases tests/harness/test_cases.json --report report.json
+  python tests/harness/run_tests.py --cases tests/harness/test_cases.json \
+      --report report.json
 
 Режимы:
   по умолчанию — прямой вызов calculate_payout (детерминированно, без сети);
@@ -17,6 +18,7 @@ Gates (exit 0 только если все прошли):
 Вердикт считается корректным, если совпали verdict, reason_code, clause_code
 и (для отказов) amount == 0. Суммы сравниваются точным Decimal-равенством.
 """
+
 import argparse
 import sys
 from pathlib import Path
@@ -50,10 +52,18 @@ def call_calculator(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Прогнать 40 тестовых страховых событий")
-    parser.add_argument("--cases", type=Path, default=Path(__file__).parent / "test_cases.json")
+    parser = argparse.ArgumentParser(
+        description="Прогнать 40 тестовых страховых событий"
+    )
+    parser.add_argument(
+        "--cases", type=Path, default=Path(__file__).parent / "test_cases.json"
+    )
     parser.add_argument("--report", type=Path, default=Path("report.json"))
-    parser.add_argument("--base-url", default=None, help="смок через HTTP API вместо прямого вызова")
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="смок через HTTP API вместо прямого вызова",
+    )
     parser.add_argument("--endpoint", default="/api/insurance/calculate")
     args = parser.parse_args()
 

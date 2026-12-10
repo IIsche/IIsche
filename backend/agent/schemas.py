@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # Общие типы
 # ---------------------------------------------------------------------------
 
+
 class Intent(str, Enum):
     """Маршрут агента — соответствует трём эндпоинтам Agent API v1."""
 
@@ -39,6 +40,7 @@ class ErrorBody(BaseModel):
 # Операция 1. POST /v1/recommend-policy
 # ---------------------------------------------------------------------------
 
+
 class CustomerContext(BaseModel):
     model_config = ConfigDict(extra="allow")  # произвольный контекст из бэкенда
 
@@ -51,7 +53,9 @@ class ProductItem(BaseModel):
     product_id: str
     name: str
     category: str
-    price: int = Field(ge=0, description="Цена в рублях, целое число (см. data-model.md)")
+    price: int = Field(
+        ge=0, description="Цена в рублях, целое число (см. data-model.md)"
+    )
     attributes: dict[str, Any] = Field(default_factory=dict)
     risk_factors: list[str] = Field(default_factory=list)
 
@@ -71,7 +75,9 @@ class RecommendPolicyRequest(BaseModel):
     cart_id: Optional[str] = None
     customer_context: CustomerContext = Field(default_factory=CustomerContext)
     items: list[ProductItem] = Field(min_length=1)
-    available_insurance_products: list[InsuranceProductBrief] = Field(default_factory=list)
+    available_insurance_products: list[InsuranceProductBrief] = Field(
+        default_factory=list
+    )
 
 
 class Recommendation(BaseModel):
@@ -90,13 +96,16 @@ class RecommendPolicyResponse(BaseModel):
 # Операция 2. POST /v1/explain-coverage
 # ---------------------------------------------------------------------------
 
+
 class ProductRef(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
     name: str
     category: Optional[str] = None
-    price: Optional[int] = Field(default=None, ge=0, description="Цена в рублях, целое число")
+    price: Optional[int] = Field(
+        default=None, ge=0, description="Цена в рублях, целое число"
+    )
 
 
 class InsuranceProductRef(BaseModel):
@@ -141,13 +150,16 @@ class ExplainCoverageResponse(BaseModel):
 # Операция 3. POST /v1/issue-policy
 # ---------------------------------------------------------------------------
 
+
 class Offer(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
     insurance_product_id: str
     premium: int = Field(ge=0, description="Премия в рублях, целое число")
-    coverage_amount: int = Field(ge=0, description="Страховая сумма в рублях, целое число")
+    coverage_amount: int = Field(
+        ge=0, description="Страховая сумма в рублях, целое число"
+    )
     coverage_period_days: int = Field(gt=0)
     terms_version: str
 
@@ -171,7 +183,9 @@ class IssuePolicyRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     request_id: str
-    operation_id: str = Field(description="Идемпотентность: повтор с тем же id не создаёт второй полис")
+    operation_id: str = Field(
+        description="Идемпотентность: повтор с тем же id не создаёт второй полис"
+    )
     offer: Offer
     insured_item: InsuredItem
     customer: Customer
@@ -204,9 +218,19 @@ ENDPOINT_INTENTS: dict[str, tuple["Intent", type[BaseModel]]] = {
 
 #: ключевые слова в endpoint/request_id/payload -> намерение (эвристический фолбэк)
 INTENT_KEYWORDS: dict[str, tuple[str, ...]] = {
-    Intent.RECOMMEND_POLICY.value: ("recommend", "cart", "available_insurance_products", "items"),
+    Intent.RECOMMEND_POLICY.value: (
+        "recommend",
+        "cart",
+        "available_insurance_products",
+        "items",
+    ),
     Intent.EXPLAIN_COVERAGE.value: ("explain", "coverage_rules", "clause"),
-    Intent.ISSUE_POLICY.value: ("issue", "operation_id", "offer", "insured_item"),
+    Intent.ISSUE_POLICY.value: (
+        "issue",
+        "operation_id",
+        "offer",
+        "insured_item",
+    ),
 }
 
 __all__ = [

@@ -8,6 +8,7 @@
 
 Запуск: python tests/harness/mutation_check.py
 """
+
 import sys
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 from pathlib import Path
@@ -24,16 +25,31 @@ from tests.unit.test_boundaries import BOUNDARIES  # noqa: E402
 ZERO = D("0.00")
 
 
-def variant(policy, event, rule, *, order="spec", rounding=ROUND_HALF_UP,
-            wear_mode="cap", months_mode="full", franchise_clause=True):
+def variant(
+    policy,
+    event,
+    rule,
+    *,
+    order="spec",
+    rounding=ROUND_HALF_UP,
+    wear_mode="cap",
+    months_mode="full",
+    franchise_clause=True,
+):
     """Независимый расчёт с ручками мутаций (только для проверки harness)."""
+
     def r2(x):
         return x.quantize(D("0.01"), rounding=rounding)
 
     if not rule.covered:
-        return {"verdict": "denial", "amount": ZERO, "reason": "not_covered",
-                "clause": rule.clause_code, "clause_ok": True,
-                "steps": {"coverage": ZERO}}
+        return {
+            "verdict": "denial",
+            "amount": ZERO,
+            "reason": "not_covered",
+            "clause": rule.clause_code,
+            "clause_ok": True,
+            "steps": {"coverage": ZERO},
+        }
 
     if months_mode == "full":
         p, e = policy.purchase_date, event.event_date
@@ -51,8 +67,11 @@ def variant(policy, event, rule, *, order="spec", rounding=ROUND_HALF_UP,
     else:  # мутант: износ умножает ущерб
         loss = min(r2(event.damage_amount * residual), policy.sum_insured)
     prop = r2(loss * rule.payout_ratio)
-    fr = (policy.franchise.value if policy.franchise.type == "fixed"
-          else r2(loss * policy.franchise.value))
+    fr = (
+        policy.franchise.value
+        if policy.franchise.type == "fixed"
+        else r2(loss * policy.franchise.value)
+    )
 
     if order == "spec":
         after = max(ZERO, prop - fr)
@@ -70,12 +89,27 @@ def variant(policy, event, rule, *, order="spec", rounding=ROUND_HALF_UP,
         verdict, reason, clause = "denial", "below_franchise", "4.1"
         clause_ok = franchise_clause
     else:
-        verdict, reason, clause, clause_ok = "payout", None, rule.clause_code, True
+        verdict, reason, clause, clause_ok = (
+            "payout",
+            None,
+            rule.clause_code,
+            True,
+        )
 
-    return {"verdict": verdict, "amount": amount, "reason": reason, "clause": clause,
-            "clause_ok": clause_ok,
-            "steps": {"wear": actual, "loss_base": loss, "proportional": prop,
-                      "franchise": after, "limit": amount}}
+    return {
+        "verdict": verdict,
+        "amount": amount,
+        "reason": reason,
+        "clause": clause,
+        "clause_ok": clause_ok,
+        "steps": {
+            "wear": actual,
+            "loss_base": loss,
+            "proportional": prop,
+            "franchise": after,
+            "limit": amount,
+        },
+    }
 
 
 def mismatches(got, verdict, amount, reason, clause, steps=None):
@@ -106,8 +140,18 @@ def main() -> int:
 
     cases = []
     for g in GOLDEN:
-        cases.append((g["id"], make_policy(**g["policy"]), make_event(**g["event"]),
-                      g["verdict"], g["amount"], g["reason"], g["clause"], g["steps"]))
+        cases.append(
+            (
+                g["id"],
+                make_policy(**g["policy"]),
+                make_event(**g["event"]),
+                g["verdict"],
+                g["amount"],
+                g["reason"],
+                g["clause"],
+                g["steps"],
+            )
+        )
     for name, policy, event, expected, _steps in BOUNDARIES:
         cases.append((name, policy, event, *expected, None))
 
@@ -132,14 +176,30 @@ def main() -> int:
     all_detected = True
     for name, knobs in mutants:
         caught_by = []
-        for cid, policy, event, verdict, amount, reason, clause, steps in cases:
-            got = variant(policy, event, rules[canonical_risk_code(event.event_code)], **knobs)
+        for (
+            cid,
+            policy,
+            event,
+            verdict,
+            amount,
+            reason,
+            clause,
+            steps,
+        ) in cases:
+            got = variant(
+                policy,
+                event,
+                rules[canonical_risk_code(event.event_code)],
+                **knobs,
+            )
             if mismatches(got, verdict, amount, reason, clause, steps):
                 caught_by.append(cid)
         detected = bool(caught_by)
         all_detected &= detected
-        print(f"mutant {name}: {'DETECTED' if detected else 'NOT DETECTED'} "
-              f"by {len(caught_by)} cases ({', '.join(caught_by[:4])})")
+        print(
+            f"mutant {name}: {'DETECTED' if detected else 'NOT DETECTED'} "
+            f"by {len(caught_by)} cases ({', '.join(caught_by[:4])})"
+        )
     return 0 if all_detected else 1
 
 

@@ -5,6 +5,7 @@ docs/data-model.md: risk_code, clause_id, citation, payout_percent (int),
 max_payout (int), rule_type, terms_version, EXCLUSION-0.
 docs/api-contract.md: состав CoverageRule для product coverage.
 """
+
 from datetime import date
 
 import pytest
@@ -33,20 +34,34 @@ def make_coverage_rules() -> list[CoverageRule]:
     ]
     items = [
         CoverageRule(
-            clause_id=cid, clause_text=text, rule_type="coverage", risk_code=code,
-            payout_percent=pct, max_payout=cap, citation=citation, terms_version="1.0.0",
+            clause_id=cid,
+            clause_text=text,
+            rule_type="coverage",
+            risk_code=code,
+            payout_percent=pct,
+            max_payout=cap,
+            citation=citation,
+            terms_version="1.0.0",
         )
         for cid, code, pct, cap, citation, text in rows
     ]
-    items.append(CoverageRule(
-        clause_id="LIMIT-1", rule_type="limit",
-        clause_text="Сумма выплаты не превышает страховую сумму", terms_version="1.0.0",
-    ))
-    items.append(CoverageRule(
-        clause_id="EXCLUSION-0", rule_type="exclusion",
-        clause_text="События до начала срока страхования не покрываются",
-        citation="EXCLUSION-0", terms_version="1.0.0",
-    ))
+    items.append(
+        CoverageRule(
+            clause_id="LIMIT-1",
+            rule_type="limit",
+            clause_text="Сумма выплаты не превышает страховую сумму",
+            terms_version="1.0.0",
+        )
+    )
+    items.append(
+        CoverageRule(
+            clause_id="EXCLUSION-0",
+            rule_type="exclusion",
+            clause_text="События до начала срока страхования не покрываются",
+            citation="EXCLUSION-0",
+            terms_version="1.0.0",
+        )
+    )
     exclusions = [
         ("EXCLUSION-7", "THEFT_STREET", "П. 3.4"),
         ("EXCLUSION-8", "LOSS", "П. 3.5"),
@@ -57,8 +72,12 @@ def make_coverage_rules() -> list[CoverageRule]:
     ]
     items += [
         CoverageRule(
-            clause_id=cid, clause_text=f"Исключение {citation}", rule_type="exclusion",
-            risk_code=code, citation=citation, terms_version="1.0.0",
+            clause_id=cid,
+            clause_text=f"Исключение {citation}",
+            rule_type="exclusion",
+            risk_code=code,
+            citation=citation,
+            terms_version="1.0.0",
         )
         for cid, code, citation in exclusions
     ]
@@ -79,10 +98,17 @@ def test_adapter_builds_all_12_risk_rules():
 
 def test_adapter_calculates_80_percent():
     rules = event_rules_from_coverage_rules(make_coverage_rules())
-    policy = make_policy(item_price="10000.00", sum_insured="10000.00",
-                         purchase_date=date(2026, 1, 1),
-                         franchise=FIXED_0, wear=NO_WEAR, terms_version="1.0.0")
-    event = make_event("FALL", event_date=date(2026, 1, 10), damage_amount=D("10000.00"))
+    policy = make_policy(
+        item_price="10000.00",
+        sum_insured="10000.00",
+        purchase_date=date(2026, 1, 1),
+        franchise=FIXED_0,
+        wear=NO_WEAR,
+        terms_version="1.0.0",
+    )
+    event = make_event(
+        "FALL", event_date=date(2026, 1, 10), damage_amount=D("10000.00")
+    )
     res = calculate_payout(policy, event, rules)
     assert res.verdict == "payout"
     assert res.amount == D("8000.00")
@@ -109,10 +135,12 @@ def test_adapter_exclusion_uses_approved_clause_id():
     ],
 )
 def test_coverage_period_exclusion_0(event_date, verdict, clause_id, rules):
-    policy = make_policy(purchase_date=date(2025, 12, 1),
-                         coverage_start=date(2026, 1, 1),
-                         coverage_end=date(2026, 12, 31),
-                         terms_version="1.0.0")
+    policy = make_policy(
+        purchase_date=date(2025, 12, 1),
+        coverage_start=date(2026, 1, 1),
+        coverage_end=date(2026, 12, 31),
+        terms_version="1.0.0",
+    )
     event = make_event("FALL", event_date=event_date, damage_amount=D("10000.00"))
     res = calculate_payout(policy, event, rules)
     assert res.verdict == verdict

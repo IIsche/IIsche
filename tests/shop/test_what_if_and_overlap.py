@@ -4,6 +4,7 @@
 Главная проверка симулятора: его вердикт и сумма совпадают с тем, что человек
 получит по реальному заявлению на этом же полисе (единое ядро расчёта).
 """
+
 from decimal import Decimal
 
 from .conftest import create_cart_with_items
@@ -25,6 +26,7 @@ def _checkout(client, cart_id: str, offer_id: str, contact: str):
 
 
 # ---------- «Что если?» ----------
+
 
 def test_what_if_payout_uses_full_calculator(client):
     cart_id, _ = create_cart_with_items(client, [("prod-001", 1)])
@@ -137,9 +139,12 @@ def test_what_if_matches_real_claim_after_purchase(client):
 
 # ---------- Предупреждения о дублях и лимитах ----------
 
+
 def test_offer_warns_about_warranty_and_coverage_limit(client):
     cart_id, _ = create_cart_with_items(client, [("prod-002", 1)])
-    warnings = client.post(f"/api/v1/carts/{cart_id}/insurance-offer", json={}).json()["warnings"]
+    warnings = client.post(f"/api/v1/carts/{cart_id}/insurance-offer", json={}).json()[
+        "warnings"
+    ]
     by_code = {w["code"]: w for w in warnings}
 
     assert by_code["MANUFACTURER_WARRANTY"]["warranty_months"] == 24

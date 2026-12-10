@@ -11,6 +11,7 @@
 кириллические коды — алиасы; результат содержит clause_id/citation
 утверждённой CoverageRule.
 """
+
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Mapping, Optional
@@ -72,8 +73,10 @@ def _validate(
     ):
         return "bad_coverage_period"
     fr = policy.franchise
-    if fr.value < 0 or fr.type not in ("fixed", "percent") or (
-        fr.type == "percent" and fr.value > 1
+    if (
+        fr.value < 0
+        or fr.type not in ("fixed", "percent")
+        or (fr.type == "percent" and fr.value > 1)
     ):
         return "bad_franchise"
     wear = policy.wear
@@ -198,8 +201,9 @@ def calculate_payout(
         Step(
             step="wear",
             formula=(
-                f"max({_money(policy.wear.min_residual)}, 1 - {policy.wear.rate_per_month}"
-                f"*{months}) = {residual}; {_money(policy.item_price)} * {residual}"
+                f"max({_money(policy.wear.min_residual)}, "
+                f"1 - {policy.wear.rate_per_month}*{months}) = "
+                f"{residual}; {_money(policy.item_price)} * {residual}"
             ),
             value=actual_value,
         ),

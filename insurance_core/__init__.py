@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Страховое ядро (Backend-2): программный расчёт выплаты, без LLM."""
+
 from .coverage_rules import CoverageRule, event_rules_from_coverage_rules
 from .models import (
     EventClaim,
@@ -10,7 +11,12 @@ from .models import (
     Step,
     WearSpec,
 )
-from .payout_calculator import amount_to_rub, calculate_payout, full_months, round2
+from .payout_calculator import (
+    amount_to_rub,
+    calculate_payout,
+    full_months,
+    round2,
+)
 from .policy_registry import (
     ClaimCreate,
     ClaimList,

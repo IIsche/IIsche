@@ -4,8 +4,6 @@ issue_policy использует SQLite через env-переменную AGE
 каждый тест изолирован через monkeypatch.setenv + tmp_path.
 """
 
-import json
-
 import pytest
 
 from backend.agent.nodes.handlers import issue_policy, recommend_policy
@@ -18,6 +16,7 @@ from backend.agent.schemas import (
 # ---------------------------------------------------------------------------
 # recommend_policy
 # ---------------------------------------------------------------------------
+
 
 def _recommend_request(
     items: list[dict],
@@ -34,18 +33,22 @@ def _recommend_request(
 
 def test_recommend_policy_matches_by_category():
     request = _recommend_request(
-        items=[{
-            "product_id": "prod-001",
-            "name": "Смартфон Aurora X5",
-            "category": "smartphones",
-            "price": 8999,
-            "risk_factors": ["FALL", "LIQUID", "MECHANICAL"],
-        }],
-        products=[{
-            "id": "device-protection",
-            "name": "Защита техники",
-            "applicable_categories": ["smartphones", "laptops"],
-        }],
+        items=[
+            {
+                "product_id": "prod-001",
+                "name": "Смартфон Aurora X5",
+                "category": "smartphones",
+                "price": 8999,
+                "risk_factors": ["FALL", "LIQUID", "MECHANICAL"],
+            }
+        ],
+        products=[
+            {
+                "id": "device-protection",
+                "name": "Защита техники",
+                "applicable_categories": ["smartphones", "laptops"],
+            }
+        ],
     )
     result = recommend_policy({"validated": request})
 
@@ -59,18 +62,22 @@ def test_recommend_policy_matches_by_category():
 
 def test_recommend_policy_no_match():
     request = _recommend_request(
-        items=[{
-            "product_id": "prod-002",
-            "name": "Книга",
-            "category": "books",
-            "price": 500,
-            "risk_factors": [],
-        }],
-        products=[{
-            "id": "device-protection",
-            "name": "Защита техники",
-            "applicable_categories": ["smartphones", "laptops"],
-        }],
+        items=[
+            {
+                "product_id": "prod-002",
+                "name": "Книга",
+                "category": "books",
+                "price": 500,
+                "risk_factors": [],
+            }
+        ],
+        products=[
+            {
+                "id": "device-protection",
+                "name": "Защита техники",
+                "applicable_categories": ["smartphones", "laptops"],
+            }
+        ],
     )
     result = recommend_policy({"validated": request})
 
@@ -82,13 +89,15 @@ def test_recommend_policy_no_match():
 
 def test_recommend_policy_empty_products():
     request = _recommend_request(
-        items=[{
-            "product_id": "prod-001",
-            "name": "Смартфон",
-            "category": "smartphones",
-            "price": 8999,
-            "risk_factors": ["FALL"],
-        }],
+        items=[
+            {
+                "product_id": "prod-001",
+                "name": "Смартфон",
+                "category": "smartphones",
+                "price": 8999,
+                "risk_factors": ["FALL"],
+            }
+        ],
         products=[],
     )
     result = recommend_policy({"validated": request})
@@ -99,7 +108,10 @@ def test_recommend_policy_empty_products():
 # issue_policy
 # ---------------------------------------------------------------------------
 
-def _issue_request(operation_id: str, request_id: str = "req-002") -> IssuePolicyRequest:
+
+def _issue_request(
+    operation_id: str, request_id: str = "req-002"
+) -> IssuePolicyRequest:
     return IssuePolicyRequest(
         request_id=request_id,
         operation_id=operation_id,
@@ -151,6 +163,7 @@ def test_issue_policy_idempotent_by_operation_id(isolated_db):
 
     # В БД — ровно одна запись
     import sqlite3
+
     with sqlite3.connect(isolated_db) as conn:
         count = conn.execute("SELECT COUNT(*) FROM issued_policies").fetchone()[0]
     assert count == 1

@@ -20,11 +20,13 @@ class AgentState(TypedDict, total=False):
 
     Поля:
         raw_payload:    исходный JSON запроса от backend (до валидации).
-        endpoint:       путь HTTP-эндпоинта, если известен ("/v1/recommend-policy" и т.п.).
+        endpoint:       путь HTTP-эндпоинта, если известен
+                        ("/v1/recommend-policy" и т.п.).
         request_id:     идентификатор запроса — присутствует всегда (контракт).
         intent:         определённое роутером намерение (str значение Intent).
         validated:      распарсенная Pydantic-модель запроса (если валидация прошла).
-        validation_error: структурированная ошибка валидации/роутинга (ErrorBody-совместимый dict).
+        validation_error: структурированная ошибка валидации/роутинга
+                        (ErrorBody-совместимый dict).
         response:       итоговый словарь ответа агента (JSON-совместимый).
     """
 

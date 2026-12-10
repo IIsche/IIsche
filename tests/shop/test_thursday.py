@@ -6,6 +6,7 @@
 - выпуск полиса (issue-policy): issued / failed / недоступность агента;
 - идемпотентность: повторный checkout не вызывает агент второй раз.
 """
+
 from datetime import datetime
 
 from backend.shop.agent_client import AgentClient
@@ -35,6 +36,7 @@ def accept_checkout(client, cart_id, offer_id, key, name="Иван Петров"
 
 # ---------- explain-coverage: объяснение в карточке ----------
 
+
 def test_coverage_explanation_uses_only_known_clauses(client):
     data = client.get("/api/v1/products/prod-002/coverage").json()
     known = {c["clause_id"] for c in data["clauses"]}
@@ -47,7 +49,10 @@ def test_coverage_explanation_uses_only_known_clauses(client):
 
 def test_coverage_rejects_unknown_clause_ids(client, monkeypatch):
     def bad_explain(self, payload):
-        return {"summary": ["Выдуманное покрытие утери."], "clause_ids": ["EXCLUSION-999"]}
+        return {
+            "summary": ["Выдуманное покрытие утери."],
+            "clause_ids": ["EXCLUSION-999"],
+        }
 
     monkeypatch.setattr(AgentClient, "explain_coverage", bad_explain)
     response = client.get("/api/v1/products/prod-001/coverage")
@@ -59,7 +64,9 @@ def test_coverage_rejects_unknown_clause_ids(client, monkeypatch):
 
 def test_coverage_rejects_empty_explanation(client, monkeypatch):
     monkeypatch.setattr(
-        AgentClient, "explain_coverage", lambda self, payload: {"summary": ["  "], "clause_ids": []}
+        AgentClient,
+        "explain_coverage",
+        lambda self, payload: {"summary": ["  "], "clause_ids": []},
     )
     response = client.get("/api/v1/products/prod-001/coverage")
     assert response.status_code == 422
@@ -67,6 +74,7 @@ def test_coverage_rejects_empty_explanation(client, monkeypatch):
 
 
 # ---------- recommend-policy: оффер в корзине ----------
+
 
 def test_offer_uses_agent_recommendation(client):
     cart_id, offer = make_offer(client, product="prod-002")
@@ -82,6 +90,7 @@ def test_offer_agent_unavailable(client_no_agent):
 
 
 # ---------- issue-policy: выпуск полиса ----------
+
 
 def test_checkout_with_policy_issued(client):
     cart_id, offer = make_offer(client, product="prod-001")  # 89 990 ₽ -> премия 2 700
@@ -109,8 +118,12 @@ def test_checkout_declined_insurance_creates_no_policy(client):
     cart_id, offer = make_offer(client, product="prod-004")
     response = client.post(
         "/api/v1/checkout",
-        json={"cart_id": cart_id, "offer_id": offer["id"], "insurance_decision": "declined",
-              "customer": {"name": "Мария Сидорова", "contact": "m@example.com"}},
+        json={
+            "cart_id": cart_id,
+            "offer_id": offer["id"],
+            "insurance_decision": "declined",
+            "customer": {"name": "Мария Сидорова", "contact": "m@example.com"},
+        },
         headers={"Idempotency-Key": "key-declined"},
     )
     assert response.status_code == 201
@@ -122,7 +135,9 @@ def test_checkout_declined_insurance_creates_no_policy(client):
 
 def test_agent_explicit_failure_keeps_order(client):
     cart_id, offer = make_offer(client, product="prod-005")
-    response = accept_checkout(client, cart_id, offer["id"], "key-fail", name="FAIL Проверка")
+    response = accept_checkout(
+        client, cart_id, offer["id"], "key-fail", name="FAIL Проверка"
+    )
     assert response.status_code == 502
     body = response.json()
     assert body["code"] == "POLICY_ISSUANCE_FAILED"
@@ -159,18 +174,28 @@ def test_checkout_replay_does_not_call_agent_twice(client, monkeypatch):
     monkeypatch.setattr(AgentClient, "issue_policy", counting_issue)
 
     cart_id, offer = make_offer(client, product="prod-003")
-    body = {"cart_id": cart_id, "offer_id": offer["id"], "insurance_decision": "accepted",
-            "customer": {"name": "Иван Петров", "contact": "ivan@example.com"}}
-    first = client.post("/api/v1/checkout", json=body, headers={"Idempotency-Key": "key-idem"})
+    body = {
+        "cart_id": cart_id,
+        "offer_id": offer["id"],
+        "insurance_decision": "accepted",
+        "customer": {"name": "Иван Петров", "contact": "ivan@example.com"},
+    }
+    first = client.post(
+        "/api/v1/checkout", json=body, headers={"Idempotency-Key": "key-idem"}
+    )
     assert first.status_code == 201
-    replay = client.post("/api/v1/checkout", json=body, headers={"Idempotency-Key": "key-idem"})
+    replay = client.post(
+        "/api/v1/checkout", json=body, headers={"Idempotency-Key": "key-idem"}
+    )
     assert replay.status_code == 200
     assert calls["count"] == 1, "повторный checkout не должен вызывать агента повторно"
 
 
 def test_offer_already_processed_conflict(client):
     cart_id, offer = make_offer(client, product="prod-006")
-    assert accept_checkout(client, cart_id, offer["id"], "key-proc-1").status_code == 201
+    assert (
+        accept_checkout(client, cart_id, offer["id"], "key-proc-1").status_code == 201
+    )
     # Тот же оффер со вторым ключом -> OFFER_ALREADY_PROCESSED (а не конфликт корзины)
     response = accept_checkout(client, cart_id, offer["id"], "key-proc-2")
     assert response.status_code == 409

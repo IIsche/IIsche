@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Симулятор событий и batch-раннер 40 кейсов через API."""
+
 from decimal import Decimal
 
 import pytest
