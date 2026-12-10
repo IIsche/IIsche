@@ -31,13 +31,16 @@ from .schemas import (
     AddCartItemRequest,
     CheckoutRequest,
     DemoClaimRequest,
+    InsuranceOfferRequest,
     PatchCartItemRequest,
+    WhatIfRequest,
 )
 from .seed import seed
 from .services import cart as cart_service
 from .services import catalog as catalog_service
 from .services import insurance as insurance_service
 from .services import orders as orders_service
+from .services import what_if as what_if_service
 from .services.claims_integration import ensure_policy_registered
 
 
@@ -139,14 +142,40 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     # ---------- 10. страховой оффер ----------
     @app.post("/api/v1/carts/{cart_id}/insurance-offer", status_code=201, tags=["insurance"])
-    def create_insurance_offer(cart_id: str, session=Depends(get_session), agent=Depends(get_agent)):
-        offer, total_with_insurance = insurance_service.create_offer(
-            session, app.state.settings, agent, cart_id
+    def create_insurance_offer(
+        cart_id: str,
+        body: Optional[InsuranceOfferRequest] = None,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        offer, total_with_insurance, warnings = insurance_service.create_offer(
+            session,
+            app.state.settings,
+            agent,
+            cart_id,
+            contact=body.customer_contact if body else None,
         )
         return {
             "offer": insurance_service.offer_to_dict(offer),
             "cart_total_with_insurance": total_with_insurance,
+            "warnings": warnings,
         }
+
+    # ---------- 10a. «что если?»: симулятор до покупки ----------
+    @app.post("/api/v1/carts/{cart_id}/what-if", tags=["insurance", "demo"])
+    def what_if(cart_id: str, body: WhatIfRequest, session=Depends(get_session)):
+        """Гипотетический случай по корзине: тот же калькулятор, что и у claims.
+
+        Суммы и вердикт считает детерминированное ядро (insurance_core), поэтому
+        ответ симулятора совпадает с реальным заявлением по этому полису.
+        """
+        return what_if_service.simulate_claim(
+            session,
+            cart_id,
+            body.risk_code,
+            damage_amount=body.damage_amount,
+            occurred_at=body.occurred_at,
+        )
 
     # ---------- 11. checkout ----------
     @app.post("/api/v1/checkout", tags=["orders"])

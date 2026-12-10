@@ -78,6 +78,16 @@ def validation_error(message: str, details: dict | None = None) -> ApiError:
     return ApiError(422, "VALIDATION_ERROR", message, details)
 
 
+def unknown_risk_code(risk_code: str, allowed: tuple[str, ...] | list[str]) -> ApiError:
+    """Симулятор не выдумывает вердикт для риска вне справочника."""
+    return ApiError(
+        422,
+        "UNKNOWN_RISK_CODE",
+        f"Риск «{risk_code}» отсутствует в утверждённом справочнике событий",
+        {"risk_code": risk_code, "allowed_risk_codes": list(allowed)},
+    )
+
+
 def agent_unavailable(details: dict | None = None) -> ApiError:
     return ApiError(502, "AGENT_UNAVAILABLE", "ИИ-агент временно недоступен", details)
 

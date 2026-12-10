@@ -23,6 +23,7 @@ from ..errors import (
 from ..models import Cart, CartItem, CoverageRule, InsuranceOffer, Product
 from . import catalog
 from .cart import cart_snapshot_hash, get_cart, get_cart_items, items_total, new_id
+from .overlap import detect_overlaps
 
 
 def calc_premium(items_total_rub: int, percent: int) -> int:
@@ -72,8 +73,12 @@ def validate_recommendation(
 
 
 def create_offer(
-    session: Session, settings: Settings, agent: AgentClient, cart_id: str
-) -> tuple[InsuranceOffer, int]:
+    session: Session,
+    settings: Settings,
+    agent: AgentClient,
+    cart_id: str,
+    contact: str | None = None,
+) -> tuple[InsuranceOffer, int, list[dict]]:
     cart = get_cart(session, cart_id)
     items = get_cart_items(session, cart_id)
     if not items:
@@ -130,7 +135,16 @@ def create_offer(
     )
     session.add(offer)
     session.commit()
-    return offer, total + premium
+
+    # Предупреждения о дублях и лимитах считаются на фактах магазина, без LLM.
+    warnings = detect_overlaps(
+        session,
+        items,
+        products,
+        contact=contact,
+        coverage_amount=insurance.coverage_amount,
+    )
+    return offer, total + premium, warnings
 
 
 def validate_offer_for_checkout(

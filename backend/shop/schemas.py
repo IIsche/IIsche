@@ -22,6 +22,24 @@ class Customer(BaseModel):
     contact: str = Field(min_length=1, max_length=200)
 
 
+class InsuranceOfferRequest(BaseModel):
+    """Тело запроса оффера — необязательное.
+
+    `customer_contact` нужен только для проверки «у вас уже есть полис по этому
+    товару»; без него оффер считается как раньше (контракт v1.2 совместим).
+    """
+
+    customer_contact: Optional[str] = Field(default=None, max_length=200)
+
+
+class WhatIfRequest(BaseModel):
+    """«Что если?»: гипотетический случай по текущей корзине."""
+
+    risk_code: str = Field(min_length=1, max_length=40)
+    damage_amount: Optional[Decimal] = Field(default=None, ge=0)
+    occurred_at: Optional[datetime] = None
+
+
 class CheckoutRequest(BaseModel):
     cart_id: str = Field(min_length=1)
     offer_id: Optional[str] = None
