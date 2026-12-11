@@ -1,15 +1,25 @@
-"""Сборка графа LangGraph: route_intent -> {recommend|explain|issue}_policy | error_handler.
+"""Сборка графа LangGraph (Agent API v1).
 
 Топология:
 
     START -> route_intent --(conditional)--> recommend_policy --> END
-                                        ├──> explain_coverage  --> END
+                                        ├──> explain_coverage --> reflection
+                                        │        ^                  │
+                                        │        └── retry ─────────┘
                                         ├──> issue_policy      --> END
                                         └──> error_handler     --> END
+
+Краткосрочная память — ``MemorySaver``: состояние потока (thread_id)
+сохраняется между вызовами, история сообщений накапливается. Долгосрочная
+память — SQLite с выпущенными полисами (идемпотентность по operation_id).
 """
 
 from __future__ import annotations
 
+import uuid
+from typing import Any
+
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from backend.agent.nodes.handlers import (
@@ -17,26 +27,33 @@ from backend.agent.nodes.handlers import (
     explain_coverage,
     issue_policy,
     recommend_policy,
+    reflection,
 )
-from backend.agent.router import route_after_intent, route_intent
+from backend.agent.router import (
+    route_after_intent,
+    route_after_reflection,
+    route_intent,
+)
 from backend.agent.state import AgentState, make_initial_state
 
 
-def build_agent_graph():
-    """Строит и компилирует граф агента (Agent API v1)."""
+def build_agent_graph(checkpointer: Any | None = None) -> Any:
+    """Строит и компилирует граф агента (Agent API v1).
+
+    Без явного checkpointer используется MemorySaver: у каждого потока
+    (thread_id) своя история. Для тестов можно передать свой saver.
+    """
     builder = StateGraph(AgentState)
 
-    # Узлы
     builder.add_node("route_intent", route_intent)
     builder.add_node("recommend_policy", recommend_policy)
     builder.add_node("explain_coverage", explain_coverage)
     builder.add_node("issue_policy", issue_policy)
+    builder.add_node("reflection", reflection)
     builder.add_node("error_handler", error_handler)
 
-    # Вход
     builder.add_edge(START, "route_intent")
 
-    # Роутинг после определения намерения
     builder.add_conditional_edges(
         "route_intent",
         route_after_intent,
@@ -48,21 +65,39 @@ def build_agent_graph():
         },
     )
 
-    # Все обработчики завершают граф
-    for node in ("recommend_policy", "explain_coverage", "issue_policy", "error_handler"):
-        builder.add_edge(node, END)
+    builder.add_edge("recommend_policy", END)
+    builder.add_edge("issue_policy", END)
+    builder.add_edge("error_handler", END)
 
-    return builder.compile()
+    # Reflection: самопроверка объяснения и, при провале, повтор генерации.
+    builder.add_edge("explain_coverage", "reflection")
+    builder.add_conditional_edges(
+        "reflection",
+        route_after_reflection,
+        {"explain_coverage": "explain_coverage", "end": END},
+    )
+
+    return builder.compile(checkpointer=checkpointer or MemorySaver())
 
 
 #: скомпилированный граф-синглтон для использования в сервисе/обработчиках
 agent_graph = build_agent_graph()
 
 
-def run_agent(payload: dict, endpoint: str | None = None) -> dict:
-    """Синхронный вызов графа: JSON на вход -> контрактный JSON на выход."""
+def run_agent(
+    payload: dict,
+    endpoint: str | None = None,
+    thread_id: str | None = None,
+) -> dict:
+    """Синхронный вызов графа: JSON на вход -> контрактный JSON на выход.
+
+    ``thread_id`` задаёт поток памяти. По умолчанию это request_id, поэтому
+    повторные вызовы в рамках одного запроса видят историю сообщений.
+    """
     initial = make_initial_state(payload, endpoint=endpoint)
-    final_state = agent_graph.invoke(initial)
+    thread = thread_id or initial.get("request_id") or uuid.uuid4().hex
+    config = {"configurable": {"thread_id": str(thread)}}
+    final_state = agent_graph.invoke(initial, config=config)
     return final_state.get("response") or {
         "request_id": payload.get("request_id"),
         "error": {"code": "INVALID_RESPONSE_SCHEMA", "message": "Граф не вернул response"},

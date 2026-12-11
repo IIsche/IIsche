@@ -192,6 +192,40 @@ class IssuePolicyResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Схемы LLM-слоя (structured output)
+# ---------------------------------------------------------------------------
+
+
+class RouteDecision(BaseModel):
+    """Ответ LLM-классификатора намерений."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    intent: Intent
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    reasoning: str = ""
+
+
+class RecommendationDraft(BaseModel):
+    """Черновик рекомендации от LLM (до контрактной валидации)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    insurance_product_id: str
+    reason: str
+    applicable: bool = True
+
+
+class ExplanationDraft(BaseModel):
+    """Черновик объяснения покрытия от LLM (до проверки цитат)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    summary: list[str] = Field(default_factory=list)
+    clause_ids: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
 # Маршрутизация
 # ---------------------------------------------------------------------------
 
@@ -232,4 +266,7 @@ __all__ = [
     "IssuePolicyResponse",
     "ENDPOINT_INTENTS",
     "INTENT_KEYWORDS",
+    "RouteDecision",
+    "RecommendationDraft",
+    "ExplanationDraft",
 ]

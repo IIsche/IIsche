@@ -1,7 +1,8 @@
 # Единый HTTP API «Страховка в один клик»
 
 FastAPI + SQLite по утверждённым контрактам `docs/api-contract.md`,
-`docs/data-model.md`, `docs/agent-contract.md` и `docs/claims-api.md`.
+`docs/data-model.md`, `docs/agent-contract.md` и `docs/claims-api.md`;
+LLM-режим агента — `docs/agent-llm.md`.
 
 Приложение магазина включает `insurance_core.claims_api.claims_router`, поэтому
 каталог, корзина, checkout, выпуск полиса и страховые события доступны через
@@ -53,6 +54,9 @@ Swagger: http://127.0.0.1:8000/docs. Проверка: http://127.0.0.1:8000/api
 
 Для реального агента вместо `asgi://stub` укажите его URL, например
 `http://127.0.0.1:8100`, и запустите сервис агента согласно его документации.
+Чтобы агент отвечал через GigaChat, задайте `GIGACHAT_CREDENTIALS` и
+`GIGACHAT_SCOPE`: без них сервис работает детерминированно. Подробности —
+`docs/agent-llm.md`.
 
 ## Переменные окружения
 

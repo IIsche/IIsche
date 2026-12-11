@@ -24,6 +24,8 @@ Backend-контур кейса «Страховка в один клик» (х�
 - **SQLAlchemy** — модели и транзакции магазина.
 - **Agent API v1** — подбор продукта, объяснение покрытия и выпуск полиса.
 - **Детерминированный калькулятор** — вердикты и суммы выплат без LLM.
+- **LangGraph + GigaChat** — LLM-режим агента (роль, reasoning, инструменты,
+  память, reflection); без ключей агент работает детерминированно.
 
 ## Архитектура
 
@@ -51,6 +53,36 @@ Swagger: http://127.0.0.1:8000/docs. Полный сценарий, настро
 ```bash
 python -m pytest
 python tests/harness/run_tests.py --report report.json
+```
+
+## Агент с LLM
+
+`backend/agent` собран как граф LangGraph: маршрут, подбор продукта и текст
+объяснения по умолчанию формирует GigaChat, а выпуск полиса идёт через
+инструменты `check_operation_id`, `generate_policy_number`, `save_policy`.
+Память диалога хранит `MemorySaver`, идемпотентность — SQLite, ответ проходит
+самопроверку цитат с одной повторной попыткой.
+
+```bash
+export GIGACHAT_CREDENTIALS=<authorization key>
+export GIGACHAT_SCOPE=GIGACHAT_API_PERS
+python -m uvicorn backend.agent.service:app --port 8100
+```
+
+Без ключей или без пакета `langchain-gigachat` сервис отвечает по-прежнему
+детерминированно, поэтому контракт Agent API v1 и тесты не зависят от сети.
+Переменные окружения, схема графа и соответствие критериям агентности —
+в `docs/agent-llm.md`.
+
+## Стиль кода
+
+Код следует PEP 8: `line-length = 88` (PEP 8 допускает длину до 99 по
+соглашению команды), одинаковые кавычки, импорты отсортированы по группам.
+Правила зафиксированы в `pyproject.toml`, проверка и автоформат:
+
+```bash
+python -m ruff check .
+python -m ruff format .
 ```
 
 ## Архитектурные решения
