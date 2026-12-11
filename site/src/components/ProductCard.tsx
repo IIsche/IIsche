@@ -1,12 +1,15 @@
-import { AlertTriangle, ShoppingCart, Star } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, Loader2, ShoppingCart, Star } from 'lucide-react';
 import type { Product } from '@/types';
 import { formatMoney } from '@/data';
+import { getApiErrorMessage } from '@/api/shopApi';
 import { Badge, Button, Card } from './ui';
 import { useCart, useToast } from '@/store';
 
 export function ProductCard({ product }: { product: Product }) {
   const { add } = useCart();
   const { push } = useToast();
+  const [adding, setAdding] = useState(false);
 
   return (
     <Card className="product-card group flex flex-col overflow-hidden">
@@ -22,10 +25,12 @@ export function ProductCard({ product }: { product: Product }) {
             {product.badge}
           </Badge>
         )}
-        <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-white/70 bg-white/90 px-2.5 py-1.5 text-xs font-extrabold text-[#112353] shadow-sm">
-          <Star className="h-3.5 w-3.5 fill-[#FE8B2C] text-[#FE8B2C]" />
-          {product.rating.toFixed(1)}
-        </span>
+        {typeof product.rating === 'number' && (
+          <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-white/70 bg-white/90 px-2.5 py-1.5 text-xs font-extrabold text-[#112353] shadow-sm">
+            <Star className="h-3.5 w-3.5 fill-[#FE8B2C] text-[#FE8B2C]" />
+            {product.rating.toFixed(1)}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-3.5 p-4 sm:p-5">
@@ -57,12 +62,16 @@ export function ProductCard({ product }: { product: Product }) {
           <Button
             size="sm"
             className="px-3.5"
+            disabled={adding}
             onClick={() => {
-              add(product);
-              push('Добавлено в корзину', product.name);
+              setAdding(true);
+              void add(product)
+                .then(() => push('Добавлено в корзину', product.name))
+                .catch((error: unknown) => push('Не удалось добавить товар', getApiErrorMessage(error)))
+                .finally(() => setAdding(false));
             }}
           >
-            <ShoppingCart className="h-4 w-4" />
+            {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
             В корзину
           </Button>
         </div>
