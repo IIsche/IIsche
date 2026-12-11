@@ -29,6 +29,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
             return product ? { product, quantity: row.quantity, hasInsurance: row.hasInsurance } : null;
           })
           .filter((x): x is CartItem => x !== null);
+        // Restore browser state after the initial render.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setItems(restored);
       }
     } catch {
@@ -83,6 +85,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
+// Context hooks are exported alongside their providers by design.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useCart() {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error('useCart must be used inside CartProvider');
@@ -121,6 +125,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Context hooks are exported alongside their providers by design.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useToast() {
   const ctx = useContext(ToastContext);
   if (!ctx) throw new Error('useToast must be used inside ToastProvider');

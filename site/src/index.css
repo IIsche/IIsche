@@ -1,1 +1,187 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: light;
+
+  --brand-orange: #fe8b2c;
+  --brand-navy: #112353;
+  --brand-blue-light: #6595fe;
+  --brand-blue: #3860ba;
+  --brand-sky: #d7e2fd;
+  --brand-lavender: #e9eefe;
+
+  /* Keep the existing Tailwind utilities, but tune their scales to LisPolis. */
+  --color-slate-50: #f8f9fe;
+  --color-slate-100: #f0f3fc;
+  --color-slate-200: #e1e7f5;
+  --color-slate-300: #cbd4e8;
+  --color-slate-400: #8996b1;
+  --color-slate-500: #6b7896;
+  --color-slate-600: #53617e;
+  --color-slate-700: #354665;
+  --color-slate-800: #21365e;
+  --color-slate-900: #112353;
+  --color-slate-950: #0a173e;
+
+  --color-emerald-50: #fff7f0;
+  --color-emerald-100: #ffead8;
+  --color-emerald-200: #ffd4b0;
+  --color-emerald-300: #ffbd88;
+  --color-emerald-400: #ffa554;
+  --color-emerald-500: #fe8b2c;
+  --color-emerald-600: #fe8b2c;
+  --color-emerald-700: #e9771c;
+  --color-emerald-800: #b95613;
+  --color-emerald-900: #78380d;
+
+  --color-sky-50: #f4f7ff;
+  --color-sky-100: #e9eefe;
+  --color-sky-200: #d7e2fd;
+  --color-sky-300: #b9ccfb;
+  --color-sky-400: #8bb0ff;
+  --color-sky-500: #6595fe;
+  --color-sky-600: #3860ba;
+  --color-sky-700: #2b4f9c;
+  --color-sky-800: #203d7a;
+  --color-sky-900: #112353;
+
+  --color-amber-50: #fff8ef;
+  --color-amber-100: #ffedd9;
+  --color-amber-400: #f7a84b;
+  --color-amber-800: #9d5217;
+  --color-teal-600: #e9771c;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: #f8f9fe;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  color: var(--brand-navy);
+  background: #f8f9fe;
+  font-family: "Nunito", ui-rounded, "Segoe UI", sans-serif;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid rgb(101 149 254 / 45%);
+  outline-offset: 2px;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+::selection {
+  color: var(--brand-navy);
+  background: rgb(254 139 44 / 24%);
+}
+
+.app-shell {
+  position: relative;
+  min-height: 100vh;
+  overflow: clip;
+  background:
+    radial-gradient(ellipse at 2% 18%, rgb(215 226 253 / 42%), transparent 26rem),
+    radial-gradient(ellipse at 98% 44%, rgb(233 238 254 / 65%), transparent 28rem),
+    linear-gradient(180deg, #fff 0%, #fafbff 46rem, #f8f9fe 100%);
+}
+
+.site-header {
+  border-color: rgb(215 226 253 / 75%);
+  background: rgb(255 255 255 / 90%);
+  box-shadow: 0 8px 24px rgb(17 35 83 / 3%);
+  backdrop-filter: blur(18px);
+}
+
+.catalog-hero {
+  border-color: rgb(215 226 253 / 80%);
+  background:
+    radial-gradient(circle at 83% 23%, rgb(215 226 253 / 90%), transparent 13rem),
+    radial-gradient(circle at 92% 96%, rgb(255 232 207 / 80%), transparent 15rem),
+    linear-gradient(125deg, #fff 4%, #f5f7ff 58%, #eff3ff 100%);
+  box-shadow: 0 20px 60px rgb(17 35 83 / 8%);
+}
+
+.hero-orbit {
+  background: linear-gradient(145deg, rgb(215 226 253 / 86%), rgb(233 238 254 / 48%));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 80%);
+}
+
+.hero-fox {
+  filter: drop-shadow(0 20px 20px rgb(17 35 83 / 12%));
+}
+
+.product-card {
+  border-color: rgb(225 231 245 / 88%);
+  box-shadow: 0 10px 28px rgb(17 35 83 / 5%);
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.product-card:hover {
+  transform: translateY(-4px);
+  border-color: rgb(101 149 254 / 44%);
+  box-shadow: 0 20px 42px rgb(17 35 83 / 11%);
+}
+
+.summary-card {
+  background: linear-gradient(155deg, #fff 15%, #f5f7ff 100%);
+}
+
+.site-footer {
+  border-color: rgb(215 226 253 / 70%);
+  background: rgb(255 255 255 / 65%);
+}
+
+.policies-hero {
+  border-color: rgb(215 226 253 / 82%);
+  background:
+    radial-gradient(circle at 90% 12%, rgb(215 226 253 / 95%), transparent 12rem),
+    radial-gradient(circle at 78% 100%, rgb(255 232 207 / 68%), transparent 16rem),
+    linear-gradient(125deg, #fff 4%, #f6f8ff 57%, #edf2ff 100%);
+  box-shadow: 0 18px 46px rgb(17 35 83 / 7%);
+}
+
+.policies-hero-orbit {
+  background: linear-gradient(145deg, rgb(215 226 253 / 82%), rgb(233 238 254 / 35%));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 75%);
+}
+
+.policy-card {
+  box-shadow: 0 10px 30px rgb(17 35 83 / 6%);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.policy-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 38px rgb(17 35 83 / 10%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

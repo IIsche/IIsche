@@ -1,6 +1,4 @@
-
-
-import { Star, ShoppingCart, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ShoppingCart, Star } from 'lucide-react';
 import type { Product } from '@/types';
 import { formatMoney } from '@/data';
 import { Badge, Button, Card } from './ui';
@@ -11,54 +9,54 @@ export function ProductCard({ product }: { product: Product }) {
   const { push } = useToast();
 
   return (
-    <Card className="group flex flex-col overflow-hidden transition-shadow hover:shadow-[0_16px_40px_rgba(15,23,42,0.12)]">
-      <div className="relative aspect-square overflow-hidden bg-slate-100">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+    <Card className="product-card group flex flex-col overflow-hidden">
+      <div className="relative aspect-[1.12/1] overflow-hidden bg-[#F5F7FF]">
         <img
           src={product.image}
           alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035]"
           loading="lazy"
         />
         {product.badge && (
-          <Badge tone="emerald" className="absolute left-3 top-3 bg-white/95 shadow">
+          <Badge tone="amber" className="absolute left-3 top-3 border border-white/70 bg-white/90 px-3 py-1.5 shadow-sm">
             {product.badge}
           </Badge>
         )}
-        <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/95 px-2 py-1 text-xs font-bold text-slate-800 shadow">
-          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+        <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-white/70 bg-white/90 px-2.5 py-1.5 text-xs font-extrabold text-[#112353] shadow-sm">
+          <Star className="h-3.5 w-3.5 fill-[#FE8B2C] text-[#FE8B2C]" />
           {product.rating.toFixed(1)}
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 p-4">
+      <div className="flex flex-1 flex-col gap-3.5 p-4 sm:p-5">
         <div>
-          <Badge tone="slate">{product.category}</Badge>
-          <h3 className="mt-2 text-[15px] font-bold leading-snug text-slate-900">{product.name}</h3>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500">{product.description}</p>
+          <Badge tone="blue" className="px-2.5 py-1">{product.category}</Badge>
+          <h3 className="mt-2.5 text-[16px] font-extrabold leading-snug text-slate-900">{product.name}</h3>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{product.description}</p>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {product.risks.map((r) => (
+          {product.risks.slice(0, 3).map((risk) => (
             <span
-              key={r}
-              className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800"
+              key={risk}
+              className="inline-flex items-center gap-1 rounded-full bg-[#FFF4E8] px-2.5 py-1 text-[11px] font-bold text-[#9D5217]"
             >
               <AlertTriangle className="h-3 w-3" />
-              {r}
+              {risk}
             </span>
           ))}
         </div>
 
-        <div className="mt-auto flex items-end justify-between gap-2 pt-1">
+        <div className="mt-auto flex items-end justify-between gap-2 border-t border-slate-100 pt-3">
           <div>
             {product.oldPrice && (
-              <p className="text-xs text-slate-400 line-through">{formatMoney(product.oldPrice)}</p>
+              <p className="text-xs font-semibold text-slate-400 line-through">{formatMoney(product.oldPrice)}</p>
             )}
-            <p className="text-lg font-extrabold text-slate-900">{formatMoney(product.price)}</p>
+            <p className="text-xl font-extrabold tracking-tight text-slate-900">{formatMoney(product.price)}</p>
           </div>
           <Button
             size="sm"
+            className="px-3.5"
             onClick={() => {
               add(product);
               push('Добавлено в корзину', product.name);
