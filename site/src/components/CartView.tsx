@@ -1,97 +1,186 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Loader2, Minus, Plus, ShieldCheck, ShoppingCart, Trash2 } from 'lucide-react';
-import { formatMoney, insurancePriceFor } from '@/data';
+import { formatMoney } from '@/data';
 import { useCart, useToast } from '@/store';
+import {
+  addCartItem,
+  checkout,
+  createCart,
+  createInsuranceOffer,
+  getApiErrorMessage,
+  getOrder,
+  getPolicy,
+  ShopApiError,
+  type OrderDto,
+  type PolicyDto,
+} from '@/api/shopApi';
+import { saveCheckout } from '@/api/orderHistory';
 import { Button, Card, EmptyState } from './ui';
 import { InsuranceWidget } from './InsuranceWidget';
 
+const DEMO_CUSTOMER = { name: 'Иван Петров', contact: 'ivan@example.com' };
+
+interface CreatedPolicy {
+  order: OrderDto;
+  policy: PolicyDto;
+  premium: number;
+}
+
 export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => void; onGoPolicies: () => void }) {
-  const { items, remove, setQty, toggleInsurance, clear } = useCart();
+  const { items, remove, setQty, toggleInsurance, clear, cartLoading, cartError } = useCart();
   const { push } = useToast();
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [buyingAll, setBuyingAll] = useState(false);
 
-  const totals = useMemo(() => {
-    const goods = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-    const insurance = items
-      .filter((item) => item.hasInsurance)
-      .reduce((sum, item) => sum + insurancePriceFor(item.product.price) * item.quantity, 0);
-    return { goods, insurance, total: goods + insurance };
-  }, [items]);
-
+  const goodsTotal = useMemo(() => items.reduce((sum, item) => sum + item.lineTotal, 0), [items]);
   const insuredCount = items.filter((item) => item.hasInsurance).length;
 
-  async function createPolicy(item: (typeof items)[number]) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+  async function createPolicy(item: (typeof items)[number]): Promise<CreatedPolicy> {
+    // Keep the existing per-device flow: each selected device gets its own API cart, offer and order.
+    const temporaryCart = await createCart();
+    const filledCart = await addCartItem(temporaryCart.id, item.product.id, item.quantity);
+    const offerResponse = await createInsuranceOffer(filledCart.id);
+    const idempotencyKey = `lispolis-${crypto.randomUUID()}`;
 
-    const newPolicy = {
-      id: crypto.randomUUID(),
-      productId: item.product.id,
-      productName: item.product.name,
-      productPrice: item.product.price,
-      insurancePrice: insurancePriceFor(item.product.price),
-      quantity: item.quantity,
-      status: 'active',
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      const result = await checkout({
+        cart_id: filledCart.id,
+        offer_id: offerResponse.offer.id,
+        insurance_decision: 'accepted',
+        customer: DEMO_CUSTOMER,
+      }, idempotencyKey);
+      const returnedPolicy = result.policy || result.order.policy;
+      if (!returnedPolicy) {
+        throw new ShopApiError('Заказ оформлен, но API не вернул данные полиса.', 502, 'INVALID_RESPONSE');
+      }
 
-    const existing = JSON.parse(localStorage.getItem('strahovka-policies') || '[]');
-    localStorage.setItem('strahovka-policies', JSON.stringify([...existing, newPolicy]));
-    return newPolicy;
+      let policy = returnedPolicy;
+      try {
+        policy = await getPolicy(returnedPolicy.id);
+      } catch {
+        // Use the policy included in checkout if the follow-up read is temporarily unavailable.
+      }
+      saveCheckout(result.order, policy);
+      return { order: result.order, policy, premium: offerResponse.offer.premium };
+    } catch (error) {
+      const orderId = error instanceof ShopApiError ? error.details.order_id : undefined;
+      const policyId = error instanceof ShopApiError ? error.details.policy_id : undefined;
+      if (typeof orderId === 'string' && typeof policyId === 'string') {
+        try {
+          const [order, policy] = await Promise.all([getOrder(orderId), getPolicy(policyId)]);
+          saveCheckout(order, policy);
+          return { order, policy, premium: offerResponse.offer.premium };
+        } catch {
+          // Preserve the original checkout error if the recovery reads also fail.
+        }
+      }
+      throw error;
+    }
   }
 
   async function buyOne(item: (typeof items)[number]) {
     setBuyingId(item.product.id);
     try {
-      await createPolicy(item);
-      remove(item.product.id);
-      push('Полис оформлен', `${item.product.name} — защита активна 12 месяцев.`);
+      const created = await createPolicy(item);
+      try {
+        await remove(item.product.id);
+      } catch (error) {
+        push('Полис оформлен', `Премия ${formatMoney(created.premium)}. Не удалось обновить исходную корзину: ${getApiErrorMessage(error)}`);
+        onGoPolicies();
+        return;
+      }
+
+      if (created.policy.status === 'issued') {
+        push('Полис оформлен', `${item.product.name} — премия ${formatMoney(created.premium)}.`);
+      } else {
+        push('Заказ сохранён', `Полис не выпущен. Статус: ${created.policy.status}.`);
+      }
       onGoPolicies();
-    } catch {
-      push('Ошибка оформления', 'Попробуйте ещё раз через минуту.');
+    } catch (error) {
+      push('Ошибка оформления', getApiErrorMessage(error));
     } finally {
       setBuyingId(null);
     }
   }
 
   async function buyAll() {
-    const insured = items.filter((item) => item.hasInsurance);
-    if (insured.length === 0) {
+    const selected = items.filter((item) => item.hasInsurance);
+    if (selected.length === 0) {
       push('Нет полисов к оформлению', 'Отметьте «Защитить покупку» хотя бы у одного товара.');
       return;
     }
+
     setBuyingAll(true);
-    try {
-      for (const item of insured) await createPolicy(item);
-      insured.forEach((item) => remove(item.product.id));
-      push('Полисы оформлены', `Оформлено полисов: ${insured.length}.`);
-      onGoPolicies();
-    } catch {
-      push('Ошибка оформления', 'Часть полисов могла не оформиться. Проверьте «Мои полисы».');
-    } finally {
-      setBuyingAll(false);
+    let completed = 0;
+    let issued = 0;
+    let totalPremium = 0;
+    let failedMessage: string | null = null;
+
+    for (const item of selected) {
+      setBuyingId(item.product.id);
+      try {
+        const created = await createPolicy(item);
+        totalPremium += created.premium;
+        completed += 1;
+        if (created.policy.status === 'issued') issued += 1;
+        await remove(item.product.id);
+      } catch (error) {
+        failedMessage = getApiErrorMessage(error);
+        break;
+      }
     }
+
+    setBuyingId(null);
+    setBuyingAll(false);
+
+    if (completed > 0) {
+      const message = `${issued} из ${completed} полисов выпущено; премия по предложениям — ${formatMoney(totalPremium)}.`;
+      push(failedMessage ? 'Оформление выполнено частично' : 'Заказы оформлены', failedMessage ? `${message} ${failedMessage}` : message);
+      onGoPolicies();
+    } else if (failedMessage) {
+      push('Ошибка оформления', failedMessage);
+    }
+  }
+
+  function handleCartAction(action: Promise<void>) {
+    void action.catch((error: unknown) => push('Не удалось обновить корзину', getApiErrorMessage(error)));
+  }
+
+  if (cartLoading && items.length === 0) {
+    return (
+      <Card className="flex items-center justify-center gap-2 px-6 py-16 text-sm font-semibold text-slate-500">
+        <Loader2 className="h-5 w-5 animate-spin text-[#6595FE]" /> Загружаем корзину…
+      </Card>
+    );
   }
 
   if (items.length === 0) {
     return (
-      <EmptyState
-        eyebrow="Корзина"
-        title="Корзина пока отдыхает"
-        text="Добавьте смартфон, ноутбук или наушники из каталога — а ЛисПолис предложит подходящую защиту прямо здесь."
-        image="/images/fox-sleep.png"
-        imageAlt="Лисёнок сладко спит, пока корзина пустая"
-        action={
-          <Button onClick={onGoCatalog}>
-            <ShoppingCart className="h-4 w-4" /> Перейти в каталог
-          </Button>
-        }
-      />
+      <div className="space-y-4">
+        {cartError && (
+          <Card className="border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">{cartError}</Card>
+        )}
+        <EmptyState
+          eyebrow="Корзина"
+          title="Корзина пока отдыхает"
+          text="Добавьте смартфон, ноутбук или наушники из каталога — а ЛисПолис предложит подходящую защиту прямо здесь."
+          image="/images/fox-sleep.png"
+          imageAlt="Лисёнок сладко спит, пока корзина пустая"
+          action={
+            <Button onClick={onGoCatalog}>
+              <ShoppingCart className="h-4 w-4" /> Перейти в каталог
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
   return (
     <div className="space-y-5">
+      {cartError && (
+        <Card className="border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">{cartError}</Card>
+      )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#3860BA]">Ваш заказ</p>
@@ -106,7 +195,7 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
           {items.map((item) => (
-            <Card key={item.product.id} className="p-4 sm:p-5">
+            <Card key={item.id} className="p-4 sm:p-5">
               <div className="flex gap-4">
                 <img
                   src={item.product.image}
@@ -119,10 +208,10 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
                     <div>
                       <p className="text-xs font-extrabold uppercase tracking-wide text-slate-400">{item.product.category}</p>
                       <h2 className="mt-0.5 text-base font-extrabold leading-snug text-slate-900">{item.product.name}</h2>
-                      <p className="mt-1 text-sm font-medium text-slate-500">{formatMoney(item.product.price)} за единицу</p>
+                      <p className="mt-1 text-sm font-medium text-slate-500">{formatMoney(item.unitPrice)} за единицу</p>
                     </div>
                     <button
-                      onClick={() => remove(item.product.id)}
+                      onClick={() => handleCartAction(remove(item.product.id))}
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
                       aria-label={`Удалить ${item.product.name}`}
                     >
@@ -133,7 +222,7 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1">
                       <button
-                        onClick={() => setQty(item.product.id, item.quantity - 1)}
+                        onClick={() => handleCartAction(setQty(item.product.id, item.quantity - 1))}
                         className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-[#E9EEFE] hover:text-[#112353]"
                         aria-label="Уменьшить количество"
                       >
@@ -141,17 +230,17 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
                       </button>
                       <span className="w-8 text-center text-sm font-extrabold text-slate-900">{item.quantity}</span>
                       <button
-                        onClick={() => setQty(item.product.id, item.quantity + 1)}
+                        onClick={() => handleCartAction(setQty(item.product.id, item.quantity + 1))}
                         className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-[#E9EEFE] hover:text-[#112353]"
                         aria-label="Увеличить количество"
                       >
                         <Plus className="h-4 w-4" />
                       </button>
                     </div>
-                    <p className="text-base font-extrabold text-slate-900">{formatMoney(item.product.price * item.quantity)}</p>
+                    <p className="text-base font-extrabold text-slate-900">{formatMoney(item.lineTotal)}</p>
                     {item.hasInsurance && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#E9EEFE] px-2.5 py-1 text-xs font-extrabold text-[#3860BA]">
-                        <ShieldCheck className="h-3.5 w-3.5" /> Застраховано
+                        <ShieldCheck className="h-3.5 w-3.5" /> Защита выбрана
                       </span>
                     )}
                   </div>
@@ -161,18 +250,17 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
               <div className="mt-4">
                 <InsuranceWidget
                   product={item.product}
-                  quantity={item.quantity}
                   hasInsurance={item.hasInsurance}
                   onToggle={(value) => toggleInsurance(item.product.id, value)}
                   onBuy={() => buyOne(item)}
-                  buying={buyingId === item.product.id}
+                  buying={buyingId === item.product.id || buyingAll}
                 />
               </div>
             </Card>
           ))}
 
           <button
-            onClick={clear}
+            onClick={() => handleCartAction(clear())}
             className="text-sm font-bold text-slate-400 underline-offset-2 transition-colors hover:text-red-600 hover:underline"
           >
             Очистить корзину
@@ -190,29 +278,29 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex justify-between gap-3">
                 <dt className="font-semibold text-slate-500">Товары</dt>
-                <dd className="font-extrabold text-slate-900">{formatMoney(totals.goods)}</dd>
+                <dd className="font-extrabold text-slate-900">{formatMoney(goodsTotal)}</dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="font-semibold text-slate-500">Страхование ({insuredCount})</dt>
-                <dd className="font-extrabold text-[#3860BA]">{formatMoney(totals.insurance)}</dd>
+                <dd className="text-right font-extrabold text-[#3860BA]">по предложению магазина</dd>
               </div>
               <div className="flex justify-between gap-3 border-t border-slate-200 pt-3">
-                <dt className="font-extrabold text-slate-900">К оплате</dt>
-                <dd className="text-lg font-extrabold text-slate-900">{formatMoney(totals.total)}</dd>
+                <dt className="font-extrabold text-slate-900">Сумма товаров</dt>
+                <dd className="text-lg font-extrabold text-slate-900">{formatMoney(goodsTotal)}</dd>
               </div>
             </dl>
 
             <div className="mt-4 flex items-center gap-2 rounded-2xl bg-[#E9EEFE] px-3 py-2.5">
               <img src="/images/fox-run.png" alt="" className="h-12 w-14 shrink-0 object-contain" loading="lazy" />
-              <p className="text-xs font-bold leading-relaxed text-[#284E9C]">Оформление полиса займёт пару кликов — условия уже под рукой.</p>
+              <p className="text-xs font-bold leading-relaxed text-[#284E9C]">Для каждой выбранной покупки магазин рассчитает премию и условия полиса.</p>
             </div>
 
-            <Button className="mt-4 w-full" size="lg" onClick={buyAll} disabled={buyingAll}>
+            <Button className="mt-4 w-full" size="lg" onClick={() => void buyAll()} disabled={buyingAll}>
               {buyingAll ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
               Оформить полисы ({insuredCount})
             </Button>
             <p className="mt-3 text-center text-xs font-medium leading-relaxed text-slate-400">
-              Товары без страхования можно оплатить отдельно после оформления полисов.
+              Премия появится в предложении магазина и будет показана после оформления.
             </p>
             <Button variant="outline" className="mt-3 w-full" onClick={onGoCatalog}>
               Продолжить покупки <ArrowRight className="h-4 w-4" />
