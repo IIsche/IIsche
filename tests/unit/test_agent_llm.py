@@ -160,6 +160,9 @@ def agent_db(tmp_path, monkeypatch):
 
 def _patch_model(monkeypatch, model: _ScriptedModel) -> _ScriptedModel:
     monkeypatch.setenv("GIGACHAT_CREDENTIALS", "test-credentials")
+    # conftest выключает LLM по умолчанию; для этих тестов включаем обратно,
+    # иначе роутер не станет использовать подменённую модель.
+    monkeypatch.setenv("AGENT_LLM", "on")
     monkeypatch.setattr(llm_module, "get_chat_model", lambda: model)
     return model
 
