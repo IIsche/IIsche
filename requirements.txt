@@ -1,11 +1,11 @@
 # Agent graph (backend/agent)
 langgraph>=0.2
-langchain-core>=0.3
+langchain-core>=1,<2
 pydantic>=2.7
 
 # LLM-провайдер GigaChat для backend/agent/llm.py.
 # Необязателен: без пакета или без ключей агент работает детерминированно.
-langchain-gigachat>=0.5
+langchain-gigachat>=0.5,<0.6
 
 # HTTP API (future: backend/agent/api.py, FastAPI app serving the 3 endpoints)
 fastapi>=0.104

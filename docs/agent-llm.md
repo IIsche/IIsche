@@ -25,15 +25,17 @@ START
 
 ## Соответствие критериям агентности
 
-| Критерий | Где реализован | Что делает LLM |
-| --- | --- | --- |
-| Role | `handlers.SYSTEM_PROMPT` | Роль эксперта по микрострахованию; передаётся первым сообщением в каждый вызов |
-| Reasoning | `router.classify_intent_llm`, `_recommend_with_llm`, `_explain_with_llm` | Выбирает намерение, продукт и формулировки вместо `if`-ов и шаблонов |
-| Action | `handlers.TOOLS`, `llm.run_tool_loop` | Сама решает, вызывать `check_operation_id`, `generate_policy_number` или `save_policy`, и в каком порядке |
-| Memory | `graph.build_agent_graph`, `state.messages` | Короткая память диалога через `MemorySaver` и `thread_id`; долговременная — SQLite |
-| Reflection | `handlers.reflection`, `_validate_citations` | Получает `reflection_error` в следующем промпте и исправляет ответ |
-| Domain knowledge | `handlers.retrieve_rules` | Отвечает только по правилам, найденным в `coverage_rules` |
-| Autonomy | `graph.run_agent` | Не задаёт уточняющих вопросов и не ждёт подтверждений: сам выбирает ветку и инструменты |
+| Критерий | Балл | Где реализован | Что делает LLM |
+| --- | --- | --- | --- |
+| Role | 2 | `handlers.SYSTEM_PROMPT` | Роль эксперта по микрострахованию; передаётся первым сообщением (`SystemMessage`) в каждый вызов |
+| Reasoning | 2.5 | `router.classify_intent_llm`, `_recommend_with_llm`, `_explain_with_llm` | Выбирает намерение, продукт и формулировки вместо `if`-ов и шаблонов (LLM выбирает намерение и формулировки, но планирование цепочки рассуждений — следующий шаг) |
+| Action | 3 | `handlers.TOOLS`, `llm.run_tool_loop` | Сама решает, вызывать `check_operation_id`, `generate_policy_number` или `save_policy`, и в каком порядке |
+| Memory | 2 | `graph.build_agent_graph`, `state.messages` | Короткая память диалога через `MemorySaver` и `thread_id`; долговременная — SQLite |
+| Reflection | 2 | `handlers.reflection`, `_validate_citations` | Получает `reflection_error` в следующем промпте и исправляет ответ |
+| Domain knowledge | 2.5 | `handlers.retrieve_rules` | Отвечает только по правилам, найденным в `coverage_rules` (Поиск по ключевым словам, полноценный RAG — следующий шаг) |
+| Autonomy | 3 | `graph.run_agent` | Не задаёт уточняющих вопросов и не ждёт подтверждений: сам выбирает ветку и инструменты |
+
+**Итого: 16.5/21** (честная оценка для защиты; изначально в PR заявлялось 17/21).
 
 ## Как включить
 
