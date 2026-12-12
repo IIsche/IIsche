@@ -1,0 +1,54 @@
+{
+  "request_id": "demo-explain-1",
+  "product": {
+    "id": "prod-001",
+    "name": "Смартфон Aurora X5",
+    "category": "smartphones",
+    "price": 89990
+  },
+  "insurance_product": {
+    "id": "device-protection",
+    "name": "Защита техники",
+    "terms_version": "1.0.0"
+  },
+  "coverage_rules": [
+    {
+      "clause_id": "COVERAGE-1",
+      "type": "coverage",
+      "risk_code": "FALL",
+      "payout_percent": 80,
+      "text": "П. 2.1: Повреждение устройства в результате падения с высоты"
+    },
+    {
+      "clause_id": "COVERAGE-2",
+      "type": "coverage",
+      "risk_code": "LIQUID",
+      "payout_percent": 70,
+      "text": "П. 2.2: Повреждение в результате попадания жидкости"
+    },
+    {
+      "clause_id": "COVERAGE-4",
+      "type": "coverage",
+      "risk_code": "THEFT_HOME",
+      "payout_percent": 100,
+      "text": "П. 2.4: Кража устройства из места хранения (дом, офис)"
+    },
+    {
+      "clause_id": "LIMIT-1",
+      "type": "limit",
+      "text": "Сумма выплаты не превышает страховую сумму, указанную в полисе"
+    },
+    {
+      "clause_id": "EXCLUSION-7",
+      "type": "exclusion",
+      "risk_code": "THEFT_STREET",
+      "text": "П. 3.4: Кража вне места хранения (улица, транспорт) не покрывается"
+    },
+    {
+      "clause_id": "EXCLUSION-8",
+      "type": "exclusion",
+      "risk_code": "LOSS",
+      "text": "П. 3.5: Утеря устройства не является страховым случаем"
+    }
+  ]
+}

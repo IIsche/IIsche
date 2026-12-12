@@ -1,12 +1,16 @@
 """AgentState — состояние графа LangGraph (Agent API v1).
 
 Хранит сырой вход, результат валидации Pydantic-схемой, определённое
-намерение (intent) и выход узла-обработчика.
+намерение (intent), историю сообщений (краткосрочная память) и выход
+узла-обработчика вместе со служебными флагами самопроверки.
 """
 
 from __future__ import annotations
 
-from typing import Any, Optional, TypedDict
+from typing import Annotated, Any, Optional, TypedDict
+
+from langchain_core.messages import AnyMessage
+from langgraph.graph.message import add_messages
 
 from backend.agent.schemas import (
     ExplainCoverageRequest,
@@ -20,37 +24,60 @@ class AgentState(TypedDict, total=False):
 
     Поля:
         raw_payload:    исходный JSON запроса от backend (до валидации).
-        endpoint:       путь HTTP-эндпоинта, если известен ("/v1/recommend-policy" и т.п.).
-        request_id:     идентификатор запроса — присутствует всегда (контракт).
-        intent:         определённое роутером намерение (str значение Intent).
-        validated:      распарсенная Pydantic-модель запроса (если валидация прошла).
-        validation_error: структурированная ошибка валидации/роутинга (ErrorBody-совместимый dict).
+        endpoint:       путь HTTP-эндпоинта, если известен.
+        request_id:     идентификатор запроса — присутствует всегда.
+        intent:         намерение, определённое роутером (значение Intent).
+        routing_source: чем выбрано намерение: llm / heuristic / endpoint.
+        validated:      распарсенная Pydantic-модель запроса.
+        validation_error: структурированная ошибка валидации/роутинга.
         response:       итоговый словарь ответа агента (JSON-совместимый).
+        messages:       история обмена с LLM (краткосрочная память потока).
+        llm_used:       ответ узла сгенерирован LLM, а не шаблоном.
+        llm_failed:     LLM была доступна, но узел ушёл в детерминированный
+                        fallback (для внутренней отладки, не в ответе API).
+        retry_count:    сколько раз узел уже перезапускался после reflection.
+        reflection_error: замечания самопроверки, которые видны следующей
+                        попытке генерации.
+        retrieved_clause_ids: правила, отобранные RAG-поиском для промпта.
     """
 
     raw_payload: dict[str, Any]
     endpoint: Optional[str]
     request_id: Optional[str]
     intent: Optional[str]
+    routing_source: Optional[str]
     validated: Optional[
         RecommendPolicyRequest | ExplainCoverageRequest | IssuePolicyRequest
     ]
     validation_error: Optional[dict[str, str]]
     response: Optional[dict[str, Any]]
+    messages: Annotated[list[AnyMessage], add_messages]
+    llm_used: bool
+    llm_failed: bool
+    retry_count: int
+    reflection_error: Optional[str]
+    retrieved_clause_ids: list[str]
 
 
-#: начальное (пустое) состояние для вызова графа
 def make_initial_state(
     raw_payload: dict[str, Any], endpoint: Optional[str] = None
 ) -> AgentState:
+    """Начальное состояние для вызова графа."""
     return AgentState(
         raw_payload=raw_payload,
         endpoint=endpoint,
         request_id=raw_payload.get("request_id"),
         intent=None,
+        routing_source=None,
         validated=None,
         validation_error=None,
         response=None,
+        messages=[],
+        llm_used=False,
+        llm_failed=False,
+        retry_count=0,
+        reflection_error=None,
+        retrieved_clause_ids=[],
     )
 
 
