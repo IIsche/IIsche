@@ -19,6 +19,7 @@ import json
 import os
 from typing import Any
 
+from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import ValidationError
 
 from backend.agent import llm
@@ -105,7 +106,11 @@ def classify_intent_llm(state: AgentState) -> Intent | None:
         f"Запрос (JSON, обрезан до {_MAX_PAYLOAD_CHARS} символов):\n"
         f"{payload_text[:_MAX_PAYLOAD_CHARS]}"
     )
-    decision = llm.call_structured(model, RouteDecision, _ROUTER_PROMPT, user_prompt)
+    messages = [
+        SystemMessage(content=_ROUTER_PROMPT),
+        HumanMessage(content=user_prompt),
+    ]
+    decision = llm.call_structured(model, RouteDecision, messages)
     if decision is None:
         return None
     return decision.intent

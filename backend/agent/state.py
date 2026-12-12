@@ -33,6 +33,8 @@ class AgentState(TypedDict, total=False):
         response:       итоговый словарь ответа агента (JSON-совместимый).
         messages:       история обмена с LLM (краткосрочная память потока).
         llm_used:       ответ узла сгенерирован LLM, а не шаблоном.
+        llm_failed:     LLM была доступна, но узел ушёл в детерминированный
+                        fallback (для внутренней отладки, не в ответе API).
         retry_count:    сколько раз узел уже перезапускался после reflection.
         reflection_error: замечания самопроверки, которые видны следующей
                         попытке генерации.
@@ -51,6 +53,7 @@ class AgentState(TypedDict, total=False):
     response: Optional[dict[str, Any]]
     messages: Annotated[list[AnyMessage], add_messages]
     llm_used: bool
+    llm_failed: bool
     retry_count: int
     reflection_error: Optional[str]
     retrieved_clause_ids: list[str]
@@ -71,6 +74,7 @@ def make_initial_state(
         response=None,
         messages=[],
         llm_used=False,
+        llm_failed=False,
         retry_count=0,
         reflection_error=None,
         retrieved_clause_ids=[],

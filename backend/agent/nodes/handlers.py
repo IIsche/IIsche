@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -32,7 +33,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.tools import tool
 from pydantic import ValidationError
 
@@ -43,6 +44,9 @@ from backend.agent.schemas import (
     RecommendationDraft,
 )
 from backend.agent.state import AgentState
+
+logger = logging.getLogger(__name__)
+
 
 # ---------------------------------------------------------------------------
 # Роль агента и лимиты
@@ -408,7 +412,11 @@ def _explain_with_llm(
             f"\n\nПредыдущая попытка отклонена самопроверкой: "
             f"{reflection_error}. Исправь ответ."
         )
-    return llm.call_structured(model, ExplanationDraft, SYSTEM_PROMPT, user_prompt)
+    messages = [
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=user_prompt),
+    ]
+    return llm.call_structured(model, ExplanationDraft, messages)
 
 
 def _recommend_with_llm(model: Any, req: Any) -> RecommendationDraft | None:
@@ -430,7 +438,11 @@ def _recommend_with_llm(model: Any, req: Any) -> RecommendationDraft | None:
         "insurance_product_id обязан совпадать с id из списка. "
         "Если ни один продукт не подходит, верни applicable=false и пустой id."
     )
-    return llm.call_structured(model, RecommendationDraft, SYSTEM_PROMPT, user_prompt)
+    messages = [
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=user_prompt),
+    ]
+    return llm.call_structured(model, RecommendationDraft, messages)
 
 
 def _issue_with_tools(req: Any, state: AgentState) -> Any | None:
@@ -455,7 +467,11 @@ def _issue_with_tools(req: Any, state: AgentState) -> Any | None:
         "generate_policy_number и save_policy с контрактным JSON ответа. "
         "Ответь коротко, что сделано."
     )
-    return llm.run_tool_loop(model, TOOLS, SYSTEM_PROMPT, user_prompt)
+    messages = [
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=user_prompt),
+    ]
+    return llm.run_tool_loop(model, TOOLS, messages)
 
 
 # ---------------------------------------------------------------------------
@@ -518,6 +534,7 @@ def explain_coverage(state: AgentState) -> dict:
             )
 
         used_llm = draft is not None
+        llm_failed = False
         if draft is not None:
             problems = _validate_citations(draft.clause_ids, rules_as_dicts)
             attempts = int(state.get("retry_count") or 0)
@@ -532,6 +549,17 @@ def explain_coverage(state: AgentState) -> dict:
             if problems:
                 draft = None
                 used_llm = False
+                llm_failed = True
+                logger.warning(
+                    "LLM failed after %d attempts, using deterministic fallback",
+                    attempts + 1,
+                )
+        elif model is not None:
+            # LLM доступна, но валидный черновик не получен — уходим в фолбэк.
+            llm_failed = True
+            logger.warning(
+                "explain_coverage: no valid LLM draft, deterministic fallback"
+            )
 
         if draft is not None:
             summary = draft.summary[:MAX_SUMMARY_ITEMS]
@@ -551,6 +579,7 @@ def explain_coverage(state: AgentState) -> dict:
                 },
                 "llm_used": used_llm,
                 "retrieved_clause_ids": retrieved_ids,
+                "llm_failed": llm_failed,
             }
 
         response = {
@@ -560,7 +589,7 @@ def explain_coverage(state: AgentState) -> dict:
         return _node_output(
             response,
             llm_used=used_llm,
-            extra={"retrieved_clause_ids": retrieved_ids},
+            extra={"retrieved_clause_ids": retrieved_ids, "llm_failed": llm_failed},
         )
     except Exception as exc:  # noqa: BLE001 — «герметичность» узла
         return _internal_error(state, exc, "explain_coverage")
@@ -584,7 +613,16 @@ def recommend_policy(state: AgentState) -> dict:
             }
             return _node_output(response, llm_used=True)
 
-        return _node_output(_recommend_deterministic(req), llm_used=False)
+        llm_failed = model is not None
+        if llm_failed:
+            logger.warning(
+                "recommend_policy: LLM draft rejected, deterministic fallback"
+            )
+        return _node_output(
+            _recommend_deterministic(req),
+            llm_used=False,
+            extra={"llm_failed": llm_failed},
+        )
     except Exception as exc:  # noqa: BLE001 — «герметичность» узла
         return _internal_error(state, exc, "recommend_policy")
 

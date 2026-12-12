@@ -23,7 +23,6 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
-    SystemMessage,
     ToolMessage,
 )
 from pydantic import BaseModel, ValidationError
@@ -172,19 +171,16 @@ def _coerce(data: Any, schema: type[BaseModel]) -> BaseModel | None:
 def call_structured(
     model: BaseChatModel,
     schema: type[BaseModel],
-    system_prompt: str,
-    user_prompt: str,
+    messages: list[BaseMessage],
 ) -> BaseModel | None:
     """Структурированный ответ модели, приведённый к Pydantic-схеме.
 
-    Сначала пробуется нативный structured output (function calling), затем
-    обычный вызов с просьбой вернуть JSON и разбор текста. ``None`` означает
-    «модель не дала валидный ответ» — узел уйдёт в детерминированную ветку.
+    ``messages`` — готовый список сообщений: первым должен идти
+    ``SystemMessage`` с ролью (его собирает вызывающий узел). Сначала пробуется
+    нативный structured output (function calling), затем обычный вызов с просьбой
+    вернуть JSON и разбор текста. ``None`` означает «модель не дала валидный
+    ответ» — узел уйдёт в детерминированную ветку.
     """
-    messages: list[BaseMessage] = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=user_prompt),
-    ]
     try:
         runner = model.with_structured_output(schema)
         parsed = _coerce(runner.invoke(messages), schema)
@@ -215,23 +211,22 @@ class ToolLoopResult:
 def run_tool_loop(
     model: BaseChatModel,
     tools: list[Any],
-    system_prompt: str,
-    user_prompt: str,
+    messages: list[BaseMessage],
     max_rounds: int = DEFAULT_MAX_ROUNDS,
 ) -> ToolLoopResult:
     """Даёт модели самой вызвать инструменты и возвращает трассу вызовов.
 
-    Модель решает, какие инструменты и в каком порядке вызывать; цикл
-    продолжается, пока она не вернёт ответ без ``tool_calls`` или пока не
-    исчерпан лимит раундов (защита от бесконечного цикла).
+    ``messages`` — готовый список сообщений (первым ``SystemMessage`` с ролью);
+    он копируется, чтобы накопление ответов модели и результатов инструментов не
+    меняло список вызывающей стороны. Модель решает, какие инструменты и в каком
+    порядке вызывать; цикл продолжается, пока она не вернёт ответ без
+    ``tool_calls`` или пока не исчерпан лимит раундов (защита от бесконечного
+    цикла).
     """
     result = ToolLoopResult()
     by_name = {getattr(tool, "name", ""): tool for tool in tools}
     bound = model.bind_tools(tools)
-    messages: list[BaseMessage] = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=user_prompt),
-    ]
+    messages = list(messages)
 
     try:
         for round_no in range(1, max_rounds + 1):
