@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Banknote, CalendarDays, ChevronDown, FileCheck2, Loader2, Quote, ShieldCheck, XCircle } from 'lucide-react';
-import type { Claim, Policy } from '@/types';
-import { formatMoney, INSURANCE_EVENTS, PRODUCTS } from '@/data';
+import type { Claim, Product } from '@/types';
+import { formatMoney } from '@/data';
+import { getApiErrorMessage, getProductCoverage, labelRisk, type CoverageDto } from '@/api/shopApi';
+import { refreshOrderHistory, toUiClaim, toUiPolicy, type StoredCheckout } from '@/api/orderHistory';
+import { useCart } from '@/store';
 import { Badge, Button, Card, EmptyState } from './ui';
 import { cn } from './ui';
 
@@ -14,28 +17,31 @@ const POLICY_MASCOTS = [
 ];
 
 export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
-  const [policies, setPolicies] = useState<Policy[]>([]);
-  const [claims, setClaims] = useState<Claim[]>([]);
+  const { products } = useCart();
+  const [history, setHistory] = useState<StoredCheckout[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedPolicyId, setExpandedPolicyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const savedPolicies = JSON.parse(localStorage.getItem('strahovka-policies') || '[]');
-      const savedClaims = JSON.parse(localStorage.getItem('strahovka-claims') || '[]');
-      setPolicies(savedPolicies);
-      setClaims(savedClaims);
-    } finally {
-      setLoading(false);
-    }
+    const entries = await refreshOrderHistory();
+    setHistory(entries);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
-    // Load persisted policies when this view becomes active.
+    // Load the browser's saved checkout IDs and refresh each policy through the Shop API.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    void load();
   }, [load]);
+
+  const policies = useMemo(() => history.map(toUiPolicy), [history]);
+  const claims = useMemo(
+    () => history.flatMap((entry) => entry.claims.map(({ eventName, response, uiClaim }) =>
+      uiClaim || toUiClaim(entry.policyId, eventName, response),
+    )),
+    [history],
+  );
 
   if (loading) {
     return (
@@ -50,7 +56,7 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
       <EmptyState
         eyebrow="Мои полисы"
         title="Пока нечего защищать"
-        text="Добавьте технику в корзину, отметьте защиту и оформите полис — здесь появятся все ваши устройства и страховые случаи."
+        text="Добавьте технику в корзину, отметьте защиту и оформите полис — здесь появятся сохранённые заказы и страховые случаи."
         image="/images/fox-heart.png"
         imageAlt="Довольный лисёнок с сердечком"
         action={
@@ -62,13 +68,14 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
     );
   }
 
-  const activeCount = policies.filter((policy) => policy.status === 'active').length;
+  const activeCount = policies.filter((policy) => policy.status === 'active' || policy.status === 'issued').length;
   const claimsByPolicy = new Map<string, Claim[]>();
   claims.forEach((claim) => {
     const list = claimsByPolicy.get(claim.policyId) ?? [];
     list.push(claim);
     claimsByPolicy.set(claim.policyId, list);
   });
+  const productsById = new Map<string, Product>(products.map((product) => [product.id, product]));
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -82,7 +89,7 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
             Мои страховые полисы
           </h1>
           <p className="mt-2 max-w-xl text-sm font-medium leading-relaxed text-slate-600 sm:text-base">
-            Все ваши устройства под защитой — условия и история страховых случаев в одном месте.
+            Заказы хранятся в магазине, а их номера и полисы — в этом браузере для демонстрации.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/80 px-3 py-1.5 text-xs font-extrabold text-[#247A45] shadow-sm">
@@ -111,12 +118,12 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
 
       <div className="space-y-4">
         {policies.map((policy, index) => {
-          const product = PRODUCTS.find((candidate) => candidate.id === policy.productId);
+          const product = productsById.get(policy.productId);
           const mascot = POLICY_MASCOTS[index % POLICY_MASCOTS.length];
           const policyClaims = claimsByPolicy.get(policy.id) ?? [];
           const expanded = expandedPolicyId === policy.id;
-          const expiryDate = getPolicyExpiry(policy.createdAt);
-          const active = policy.status === 'active';
+          const expiryDate = policy.endsAt ? new Date(policy.endsAt) : getPolicyExpiry(policy.createdAt);
+          const active = policy.status === 'active' || policy.status === 'issued';
           const category = product?.category ?? 'Устройство';
           const theme = getPolicyTheme(category);
 
@@ -132,11 +139,9 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
                       <p className="text-[10px] font-extrabold uppercase tracking-[0.13em] text-slate-500 sm:text-xs">
                         Защита · {category.toLowerCase()}
                       </p>
-                      <h3 className="mt-1 text-sm font-extrabold leading-snug text-slate-900 sm:text-lg">
-                        {policy.productName}
-                      </h3>
+                      <h3 className="mt-1 text-sm font-extrabold leading-snug text-slate-900 sm:text-lg">{policy.productName}</h3>
                       <p className="mt-1 text-[11px] font-bold text-slate-500 sm:text-xs">
-                        Полис № {policy.id.slice(0, 10).toUpperCase()}
+                        Полис № {policy.policyNumber || policy.id.slice(0, 10).toUpperCase()}
                       </p>
                     </div>
                   </div>
@@ -144,11 +149,11 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
                   <div className="mt-4 space-y-2 pl-[3.5rem] sm:mt-5 sm:space-y-2.5 sm:pl-[4.5rem]">
                     <p className="flex items-center gap-2 text-xs font-bold text-slate-700 sm:text-sm">
                       <CalendarDays className="h-4 w-4 shrink-0 text-[#3860BA]" />
-                      {expiryDate ? `Действует до ${formatDate(expiryDate)}` : 'Дата окончания не указана'}
+                      {expiryDate && !Number.isNaN(expiryDate.getTime()) ? `Действует до ${formatDate(expiryDate)}` : 'Дата окончания не указана'}
                     </p>
                     <p className="flex items-center gap-2 text-xs font-bold text-slate-700 sm:text-sm">
                       <Banknote className="h-4 w-4 shrink-0 text-[#3860BA]" />
-                      Полис · {formatMoney(policy.insurancePrice)}
+                      Премия · {formatMoney(policy.insurancePrice)}
                     </p>
                   </div>
 
@@ -189,7 +194,7 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
               </div>
 
               <div className="absolute right-3 top-3 z-20 sm:right-5 sm:top-5">
-                <PolicyStatus active={active} />
+                <PolicyStatus active={active} status={policy.status} />
               </div>
 
               <div
@@ -205,24 +210,27 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
                         <dd className="text-right font-extrabold text-slate-900">{formatMoney(policy.productPrice)}</dd>
                       </div>
                       <div className="flex justify-between gap-3">
-                        <dt className="font-semibold text-slate-500">Стоимость полиса</dt>
+                        <dt className="font-semibold text-slate-500">Премия по предложению</dt>
                         <dd className="text-right font-extrabold text-[#3860BA]">{formatMoney(policy.insurancePrice)}</dd>
                       </div>
                       <div className="flex justify-between gap-3">
                         <dt className="font-semibold text-slate-500">Срок действия</dt>
-                        <dd className="text-right font-extrabold text-slate-900">12 месяцев</dd>
+                        <dd className="text-right font-extrabold text-slate-900">{expiryDate && !Number.isNaN(expiryDate.getTime()) ? `${Math.max(1, Math.round((expiryDate.getTime() - new Date(policy.createdAt).getTime()) / 86_400_000))} дней` : 'По условиям полиса'}</dd>
+                      </div>
+                      {policy.coverageAmount !== undefined && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="font-semibold text-slate-500">Страховая сумма</dt>
+                          <dd className="text-right font-extrabold text-slate-900">{formatMoney(policy.coverageAmount)}</dd>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-3">
+                        <dt className="font-semibold text-slate-500">Версия условий</dt>
+                        <dd className="text-right font-extrabold text-slate-900">{policy.termsVersion || '—'}</dd>
                       </div>
                     </dl>
                   </div>
 
-                  <div className="rounded-2xl border border-white/80 bg-white/70 p-4">
-                    <h4 className="text-sm font-extrabold text-slate-900">Что покрывает защита</h4>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {INSURANCE_EVENTS.filter((event) => event.isCovered).map((event) => (
-                        <Badge key={event.code} tone="blue" className="whitespace-normal text-[11px]">{event.name}</Badge>
-                      ))}
-                    </div>
-                  </div>
+                  <PolicyCoverage productId={policy.productId} />
                 </div>
 
                 <div className="mt-3 rounded-2xl border border-white/80 bg-white/70 p-4">
@@ -262,9 +270,73 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
   );
 }
 
-function PolicyStatus({ active }: { active: boolean }) {
+function PolicyCoverage({ productId }: { productId: string }) {
+  const [coverage, setCoverage] = useState<CoverageDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const summaries = useMemo(() => {
+    if (coverage?.agent_summary?.length) return coverage.agent_summary;
+    return coverage?.summary || [];
+  }, [coverage]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getProductCoverage(productId)
+      .then((result) => {
+        if (!cancelled) setCoverage(result);
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) setError(getApiErrorMessage(requestError));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [productId]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 rounded-2xl border border-white/80 bg-white/70 p-4 text-xs font-semibold text-slate-500">
+        <Loader2 className="h-4 w-4 animate-spin text-[#6595FE]" /> Загружаем пункты правил…
+      </div>
+    );
+  }
+  if (error || !coverage) {
+    return <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-semibold text-amber-900">{error || 'Условия пока недоступны.'}</p>;
+  }
+
+  return (
+    <div className="rounded-2xl border border-white/80 bg-white/70 p-4">
+      <h4 className="text-sm font-extrabold text-slate-900">Объяснение и условия</h4>
+      <div className="mt-3 space-y-2">
+        {summaries.map((summary, index) => (
+          <p key={`${index}-${summary}`} className="rounded-xl bg-white/80 p-2.5 text-xs font-medium leading-relaxed text-slate-600">{summary}</p>
+        ))}
+      </div>
+      <details className="mt-3 rounded-xl border border-[#D7E2FD] bg-white/80 p-3">
+        <summary className="cursor-pointer text-xs font-extrabold text-[#3860BA]">
+          Пункты правил и цитаты ({coverage.clauses.length}) · {coverage.terms_version}
+        </summary>
+        <div className="mt-3 space-y-2">
+          {coverage.clauses.map((clause) => (
+            <div key={clause.clause_id} className="rounded-xl bg-[#F5F7FF] p-3">
+              <p className="text-[11px] font-extrabold text-[#3860BA]">
+                {clause.citation || clause.clause_id}{clause.risk_code ? ` · ${labelRisk(clause.risk_code)}` : ''}
+              </p>
+              <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600">{clause.text || clause.clause_text || ''}</p>
+            </div>
+          ))}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function PolicyStatus({ active, status }: { active: boolean; status: string }) {
   if (!active) {
-    return <Badge tone="slate" className="border border-white/80 bg-white/90 px-2.5 py-1.5">Завершён</Badge>;
+    return <Badge tone="slate" className="border border-white/80 bg-white/90 px-2.5 py-1.5">{status === 'failed' ? 'Не выпущен' : 'Завершён'}</Badge>;
   }
 
   return (
@@ -319,14 +391,8 @@ export function VerdictCard({ claim }: { claim: Claim }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {paid ? (
-            <Banknote className="h-5 w-5 text-[#3860BA]" />
-          ) : (
-            <XCircle className="h-5 w-5 text-red-600" />
-          )}
-          <p className="text-sm font-extrabold text-slate-900">
-            {claim.eventName} — {claim.verdict}
-          </p>
+          {paid ? <Banknote className="h-5 w-5 text-[#3860BA]" /> : <XCircle className="h-5 w-5 text-red-600" />}
+          <p className="text-sm font-extrabold text-slate-900">{claim.eventName} — {claim.verdict}</p>
         </div>
         <p className={cn('text-lg font-extrabold', paid ? 'text-[#3860BA]' : 'text-red-600')}>
           {paid ? formatMoney(claim.payoutAmount) : '0 ₽'}
@@ -338,7 +404,8 @@ export function VerdictCard({ claim }: { claim: Claim }) {
       </blockquote>
       <p className="mt-2 text-xs font-semibold text-slate-500">
         {new Date(claim.createdAt).toLocaleString('ru-RU')}
-        {paid && ` · ${claim.payoutPercent}% от цены, лимит ${formatMoney(claim.maxSum)}`}
+        {paid && claim.payoutPercent !== undefined && claim.maxSum !== undefined
+          && ` · ${claim.payoutPercent}% от цены, лимит ${formatMoney(claim.maxSum)}`}
       </p>
     </div>
   );
