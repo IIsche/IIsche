@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CartItem, Product } from '@/types';
+import { readCatalogCache, saveCatalogCache } from '@/data/catalogCache';
+import { DEMO_PRODUCTS } from '@/data/demoProducts';
 import {
   addCartItem,
   createCart,
@@ -19,6 +21,8 @@ interface CartCtx {
   products: Product[];
   catalogLoading: boolean;
   catalogError: string | null;
+  catalogSource: 'api' | 'cache' | 'demo' | null;
+  catalogSavedAt: string | null;
   refreshCatalog: () => Promise<void>;
   cartId: string | null;
   cartLoading: boolean;
@@ -49,11 +53,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogSource, setCatalogSource] = useState<'api' | 'cache' | 'demo' | null>(null);
+  const [catalogSavedAt, setCatalogSavedAt] = useState<string | null>(null);
   const [cartId, setCartId] = useState<string | null>(null);
   const [cartLoading, setCartLoading] = useState(true);
   const [cartError, setCartError] = useState<string | null>(null);
   const [items, setItems] = useState<CartItem[]>([]);
   const productsRef = useRef<Product[]>([]);
+  const lastApiProductsRef = useRef<Product[] | null>(null);
+  const lastApiCatalogSavedAtRef = useRef<string | null>(null);
   const cartIdRef = useRef<string | null>(null);
   const itemsRef = useRef<CartItem[]>([]);
   const insuranceSelectionRef = useRef<Record<string, boolean>>({});
@@ -98,8 +106,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const result = await getProducts();
       const mappedProducts = result.items.map(mapProduct);
       productsRef.current = mappedProducts;
+      lastApiProductsRef.current = mappedProducts;
+      lastApiCatalogSavedAtRef.current = saveCatalogCache(mappedProducts);
       setProducts(mappedProducts);
+      setCatalogSource('api');
+      setCatalogSavedAt(null);
     } catch (error) {
+      const cachedCatalog = readCatalogCache();
+      const fallbackProducts = cachedCatalog?.products ?? lastApiProductsRef.current ?? DEMO_PRODUCTS;
+      productsRef.current = fallbackProducts;
+      setProducts(fallbackProducts);
+      setCatalogSource(cachedCatalog || lastApiProductsRef.current ? 'cache' : 'demo');
+      setCatalogSavedAt(cachedCatalog?.savedAt ?? lastApiCatalogSavedAtRef.current);
       setCatalogError(getApiErrorMessage(error));
       setCatalogLoading(false);
       setCartLoading(false);
@@ -232,6 +250,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       products,
       catalogLoading,
       catalogError,
+      catalogSource,
+      catalogSavedAt,
       refreshCatalog,
       cartId,
       cartLoading,
@@ -248,6 +268,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       products,
       catalogLoading,
       catalogError,
+      catalogSource,
+      catalogSavedAt,
       refreshCatalog,
       cartId,
       cartLoading,
