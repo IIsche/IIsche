@@ -66,7 +66,7 @@ python tests/harness/run_tests.py --report report.json
 ```bash
 export GIGACHAT_CREDENTIALS=<authorization key>
 export GIGACHAT_SCOPE=GIGACHAT_API_PERS
-python -m uvicorn backend.agent.service:app --port 8100
+python -m uvicorn backend.agent.service:app --port 8001
 ```
 
 Без ключей или без пакета `langchain-gigachat` сервис отвечает по-прежнему
