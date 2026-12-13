@@ -112,6 +112,17 @@ describe('Shop API client', () => {
     expect(getApiErrorMessage(error)).toContain('Shop API');
   });
 
+  it('gives a human-readable message for an unavailable upstream API', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}, 502));
+
+    const error = await getProducts().catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(ShopApiError);
+    expect(getApiErrorMessage(error)).toBe(
+      'Shop API временно недоступен (HTTP 502). Проверьте его доступность и повторите запрос.',
+    );
+  });
+
   it('reports a non-JSON API response as invalid instead of leaking a parser error', async () => {
     fetchMock.mockResolvedValue(textResponse('<html>bad gateway</html>', 502));
 
