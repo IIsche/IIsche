@@ -1,23 +1,24 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, Check, Search, ShieldCheck, Sparkles, Zap } from 'lucide-react';
-import { PRODUCTS } from '@/data';
+import { ArrowDown, Check, Loader2, Search, ShieldCheck, Sparkles, Zap } from 'lucide-react';
 import { ProductCard } from './ProductCard';
 import { Badge, Button, Card, EmptyState, Input } from './ui';
 import { cn } from './ui';
+import { useCart } from '@/store';
 
-const CATEGORIES = ['Все', 'Смартфон', 'Ноутбук', 'Наушники'] as const;
+const CATEGORIES = ['Все', 'Смартфон', 'Ноутбук', 'Наушники', 'Электроника'] as const;
 
 export function CatalogView() {
+  const { products, catalogLoading, catalogError, refreshCatalog } = useCart();
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('Все');
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
-    return PRODUCTS.filter((p) => {
-      const byCat = category === 'Все' || p.category === category;
-      const byQuery = p.name.toLowerCase().includes(query.trim().toLowerCase());
+    return products.filter((product) => {
+      const byCat = category === 'Все' || product.category === category;
+      const byQuery = product.name.toLowerCase().includes(query.trim().toLowerCase());
       return byCat && byQuery;
     });
-  }, [category, query]);
+  }, [products, category, query]);
 
   function scrollToCatalog() {
     document.getElementById('catalog-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -55,7 +56,7 @@ export function CatalogView() {
               </span>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/90 bg-white/75 px-3 py-2 text-xs font-bold text-slate-700 shadow-sm">
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#FFEAD8] text-[#B95613]"><Sparkles className="h-3 w-3" /></span>
-                Ассистент объяснит в 3 фразах
+                Ассистент объяснит условия
               </span>
             </div>
           </div>
@@ -78,8 +79,8 @@ export function CatalogView() {
               fetchPriority="high"
             />
             <div className="absolute bottom-3 left-1 z-20 rounded-2xl border border-white/80 bg-white/90 px-3 py-2 shadow-[0_12px_30px_rgba(17,35,83,0.1)] sm:left-0 sm:px-4">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">Честная цена</p>
-              <p className="text-sm font-extrabold text-[#112353]">всего 6% от покупки</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">Премия</p>
+              <p className="text-sm font-extrabold text-[#112353]">по предложению магазина</p>
             </div>
           </div>
         </div>
@@ -125,18 +126,30 @@ export function CatalogView() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {catalogLoading ? (
+          <Card className="flex items-center justify-center gap-2 px-6 py-16 text-sm font-semibold text-slate-500">
+            <Loader2 className="h-5 w-5 animate-spin text-[#6595FE]" /> Загружаем каталог магазина…
+          </Card>
+        ) : catalogError ? (
+          <Card className="flex flex-col items-start gap-3 p-5 sm:p-6">
+            <div>
+              <h3 className="font-extrabold text-slate-900">Не удалось загрузить каталог</h3>
+              <p className="mt-1 text-sm font-medium text-slate-500">{catalogError}</p>
+            </div>
+            <Button variant="secondary" onClick={() => void refreshCatalog()}>Повторить запрос</Button>
+          </Card>
+        ) : filtered.length === 0 ? (
           <EmptyState
             eyebrow="Ничего не найдено"
             title="Лисёнок не нашёл такой товар"
-            text="Попробуйте изменить запрос или выбрать другую категорию — в каталоге есть смартфоны, ноутбуки и наушники."
+            text="Попробуйте изменить запрос или выбрать другую категорию."
             image="/images/fox-sad.png"
             imageAlt="Лисёнок грустит и ищет товар"
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((p) => (
-              <ProductCard key={p.id} product={p} />
+            {filtered.map((product) => (
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         )}
