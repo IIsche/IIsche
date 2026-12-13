@@ -1,8 +1,11 @@
 """Узел retrieval: отбирает релевантные правила для explain_coverage.
 
 Вынесен из ``handlers.explain_coverage`` в отдельный узел графа, чтобы поиск
-по базе знаний был явным шагом конвейера (критерий Domain knowledge): узел
-сам решает, что именно попадёт в промпт, и кладёт результат в состояние.
+по базе знаний был явным шагом конвейера (критерий Domain knowledge). Поиск
+идёт по глобальному индексу, построенному при старте сервиса
+(``retrieval.build_index``): правила из payload не передаются, поэтому
+используются знания из базы, а не только пришедшие в запросе. Результат узел
+кладёт в состояние (``retrieved_clause_ids`` и ``retrieved_rules``).
 """
 
 from __future__ import annotations
@@ -10,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from backend.agent.retrieval import retrieve_rules
+from backend.agent.retrieval import DEFAULT_LIMIT, retrieve_rules
 from backend.agent.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -29,12 +32,12 @@ def _explain_query(req: Any) -> str:
 
 
 def retrieval_node(state: AgentState) -> dict:
-    """Узел retrieval: отбирает релевантные правила для explain_coverage."""
+    """Узел retrieval: ищет правила по глобальному индексу (keyword RAG)."""
     try:
         req = state["validated"]
-        rules = [rule.model_dump() for rule in req.coverage_rules]
         query = _explain_query(req)
-        retrieved = retrieve_rules(query, rules)
+        # rules=None → поиск по глобальному индексу, построенному при старте.
+        retrieved = retrieve_rules(query, rules=None, limit=DEFAULT_LIMIT)
         return {
             "retrieved_clause_ids": [rule["clause_id"] for rule in retrieved],
             "retrieved_rules": retrieved,

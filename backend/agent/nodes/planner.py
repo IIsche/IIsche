@@ -1,9 +1,13 @@
-"""Узел planner: LLM решает, нужен ли retrieval перед explain_coverage.
+"""Узел planner: решает, нужен ли retrieval перед explain_coverage.
 
-Планировщик не смотрит на наличие coverage_rules в payload — он всегда
-спрашивает LLM: достаточно ли переданных правил для полного объяснения
-покрытия, или нужно подтянуть дополнительные из базы знаний. При недоступной
-LLM поведение консервативное: retrieval выполняется.
+Логика выбора:
+
+* эвристика — если в запросе уже много правил (``_ENOUGH_RULES`` и больше),
+  они покрывают товар, и retrieval пропускается без обращения к LLM
+  (экономия токенов и времени);
+* иначе решение принимает LLM: достаточно ли переданных правил для полного
+  объяснения покрытия. Если LLM недоступна — консервативно выполняется
+  retrieval.
 """
 
 from __future__ import annotations
@@ -15,6 +19,9 @@ from pydantic import BaseModel, ConfigDict
 
 from backend.agent import llm
 from backend.agent.state import AgentState
+
+#: сколько правил в payload считаем «достаточно полным», чтобы не звать LLM
+_ENOUGH_RULES = 10
 
 _PLANNER_PROMPT = (
     "Ты — планировщик агента микрострахования. Реши, нужно ли подтянуть "
@@ -55,14 +62,22 @@ def _plan_with_llm(model: Any, req: Any) -> PlanDecision | None:
 
 def planner(state: AgentState) -> dict:
     """LLM-планировщик: решает, нужен ли retrieval до explain_coverage."""
+    req = state.get("validated")
+    rules_count = len(getattr(req, "coverage_rules", None) or [])
+
+    # Эвристика: если правил много, они точно покрывают запрос — LLM не нужна.
+    if rules_count >= _ENOUGH_RULES:
+        return {
+            "plan_use_retrieval": False,
+            "plan_reasoning": f"правил достаточно ({rules_count}), retrieval пропущен",
+        }
+
     model = llm.get_chat_model()
     if model is None:
         return {
             "plan_use_retrieval": True,
             "plan_reasoning": "LLM недоступен: retrieval по умолчанию",
         }
-
-    req = state.get("validated")
 
     decision = _plan_with_llm(model, req)
     if decision is not None:
