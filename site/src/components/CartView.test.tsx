@@ -1,16 +1,34 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CartItem, Product } from '@/types';
 import { useCart, useToast } from '@/store';
 import { CartView } from './CartView';
+import { createCart } from '@/api/shopApi';
+import { saveCheckout } from '@/api/orderHistory';
 
 vi.mock('@/store', () => ({
   useCart: vi.fn(),
   useToast: vi.fn(),
 }));
 
+vi.mock('@/api/shopApi', () => ({
+  addCartItem: vi.fn(),
+  checkout: vi.fn(),
+  createCart: vi.fn(),
+  createInsuranceOffer: vi.fn(),
+  getApiErrorMessage: vi.fn(() => 'Shop API временно недоступен'),
+  getOrder: vi.fn(),
+  getPolicy: vi.fn(),
+  ShopApiError: class ShopApiError extends Error {},
+}));
+
+vi.mock('@/api/orderHistory', () => ({
+  saveCheckout: vi.fn(),
+}));
+
 vi.mock('./InsuranceWidget', () => ({
+
   InsuranceWidget: () => null,
 }));
 
@@ -41,6 +59,8 @@ function makeCartState(overrides: Partial<ReturnType<typeof useCart>> = {}) {
     products: [PHONE],
     catalogLoading: false,
     catalogError: null,
+    catalogSource: 'api' as const,
+    catalogSavedAt: null,
     refreshCatalog: vi.fn().mockResolvedValue(undefined),
     cartId: 'cart-1',
     cartLoading: false,
@@ -58,12 +78,18 @@ function makeCartState(overrides: Partial<ReturnType<typeof useCart>> = {}) {
 
 function setup(state: ReturnType<typeof useCart> = makeCartState()) {
   useCartMock.mockReturnValue(state);
-  useToastMock.mockReturnValue({ push: vi.fn() } as ReturnType<typeof useToast>);
+  const push = vi.fn();
+  useToastMock.mockReturnValue({ push } as ReturnType<typeof useToast>);
   const onGoCatalog = vi.fn();
   const onGoPolicies = vi.fn();
   render(<CartView onGoCatalog={onGoCatalog} onGoPolicies={onGoPolicies} />);
-  return { onGoCatalog, onGoPolicies };
+  return { onGoCatalog, onGoPolicies, push };
 }
+
+beforeEach(() => {
+  vi.mocked(createCart).mockReset();
+  vi.mocked(saveCheckout).mockReset();
+});
 
 afterEach(() => {
   cleanup();
@@ -96,6 +122,20 @@ describe('CartView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Удалить Pixel 10' }));
     expect(state.remove).toHaveBeenCalledWith(PHONE.id);
+  });
+
+  it('does not report a successful checkout when the Shop API is unavailable', async () => {
+    vi.mocked(createCart).mockRejectedValueOnce(new Error('connection refused'));
+    const { onGoPolicies, push } = setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith(
+      'Ошибка оформления',
+      'Shop API временно недоступен',
+    ));
+    expect(onGoPolicies).not.toHaveBeenCalled();
+    expect(saveCheckout).not.toHaveBeenCalled();
   });
 
   it('shows cart errors even when no items are available', () => {

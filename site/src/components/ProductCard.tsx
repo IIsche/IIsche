@@ -6,7 +6,7 @@ import { getApiErrorMessage } from '@/api/shopApi';
 import { Badge, Button, Card } from './ui';
 import { useCart, useToast } from '@/store';
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({ product, canAddToCart = true }: { product: Product; canAddToCart?: boolean }) {
   const { add } = useCart();
   const { push } = useToast();
   const [adding, setAdding] = useState(false);
@@ -62,7 +62,7 @@ export function ProductCard({ product }: { product: Product }) {
           <Button
             size="sm"
             className="px-3.5"
-            disabled={adding}
+            disabled={adding || !canAddToCart}
             onClick={() => {
               setAdding(true);
               void add(product)
@@ -72,7 +72,7 @@ export function ProductCard({ product }: { product: Product }) {
             }}
           >
             {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
-            В корзину
+            {canAddToCart ? 'В корзину' : 'Только просмотр'}
           </Button>
         </div>
       </div>

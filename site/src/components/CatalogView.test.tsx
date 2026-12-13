@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '@/types';
+import { DEMO_PRODUCTS } from '@/data/demoProducts';
 import { useCart, useToast } from '@/store';
 import { CatalogView } from './CatalogView';
 
@@ -38,6 +39,8 @@ function makeCartState(overrides: Partial<ReturnType<typeof useCart>> = {}) {
     products: [],
     catalogLoading: false,
     catalogError: null,
+    catalogSource: 'api' as const,
+    catalogSavedAt: null,
     refreshCatalog: vi.fn().mockResolvedValue(undefined),
     cartId: null,
     cartLoading: false,
@@ -84,8 +87,39 @@ describe('CatalogView', () => {
     expect(screen.queryByRole('heading', { name: 'ZenBook 14' })).not.toBeInTheDocument();
   });
 
+  it('keeps cached products visible and warns that they may be outdated', () => {
+    setup(makeCartState({
+      products: [PHONE],
+      catalogSource: 'cache',
+      catalogSavedAt: '2026-11-30T12:00:00.000Z',
+      catalogError: 'Shop API временно недоступен',
+    }));
+
+    expect(screen.getByRole('heading', { name: 'Показан сохранённый каталог' })).toBeInTheDocument();
+    expect(screen.getByText(/могут быть устаревшими/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pixel 10' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить запрос' })).toBeEnabled();
+  });
+
+  it('clearly labels demo products and disables adding them to the cart', () => {
+    setup(makeCartState({
+      products: DEMO_PRODUCTS,
+      catalogSource: 'demo',
+      catalogError: 'Shop API временно недоступен',
+    }));
+
+    expect(screen.getByRole('heading', { name: 'Shop API недоступен — показан демо-каталог' })).toBeInTheDocument();
+    expect(screen.getByText(/цены условные/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Демо-смартфон' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Только просмотр' }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+  });
+
   it('shows the API error and lets the user retry loading the catalog', () => {
-    const state = makeCartState({ catalogError: 'Shop API недоступен' });
+    const state = makeCartState({
+      products: DEMO_PRODUCTS,
+      catalogSource: 'demo',
+      catalogError: 'Shop API недоступен',
+    });
     setup(state);
 
     expect(screen.getByText('Shop API недоступен')).toBeInTheDocument();

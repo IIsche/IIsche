@@ -8,7 +8,14 @@ import { useCart } from '@/store';
 const CATEGORIES = ['Все', 'Смартфон', 'Ноутбук', 'Наушники', 'Электроника'] as const;
 
 export function CatalogView() {
-  const { products, catalogLoading, catalogError, refreshCatalog } = useCart();
+  const {
+    products,
+    catalogLoading,
+    catalogError,
+    catalogSource,
+    catalogSavedAt,
+    refreshCatalog,
+  } = useCart();
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('Все');
   const [query, setQuery] = useState('');
 
@@ -126,31 +133,68 @@ export function CatalogView() {
           </div>
         </div>
 
-        {catalogLoading ? (
+        {catalogLoading && products.length === 0 ? (
           <Card className="flex items-center justify-center gap-2 px-6 py-16 text-sm font-semibold text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin text-[#6595FE]" /> Загружаем каталог магазина…
           </Card>
-        ) : catalogError ? (
-          <Card className="flex flex-col items-start gap-3 p-5 sm:p-6">
-            <div>
-              <h3 className="font-extrabold text-slate-900">Не удалось загрузить каталог</h3>
-              <p className="mt-1 text-sm font-medium text-slate-500">{catalogError}</p>
-            </div>
-            <Button variant="secondary" onClick={() => void refreshCatalog()}>Повторить запрос</Button>
-          </Card>
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            eyebrow="Ничего не найдено"
-            title="Лисёнок не нашёл такой товар"
-            text="Попробуйте изменить запрос или выбрать другую категорию."
-            image="/images/fox-sad.png"
-            imageAlt="Лисёнок грустит и ищет товар"
-          />
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
+          <div className="space-y-4">
+            {catalogSource === 'cache' && (
+              <Card className="flex flex-col items-start gap-3 border-amber-200 bg-amber-50 p-5 sm:p-6">
+                <div>
+                  <h3 className="font-extrabold text-amber-950">Показан сохранённый каталог</h3>
+                  <p className="mt-1 text-sm font-medium text-amber-900">
+                    Последние успешно загруженные товары. Данные и цены могут быть устаревшими.
+                  </p>
+                  {catalogSavedAt && (
+                    <p className="mt-1 text-xs font-medium text-amber-800">
+                      Последнее успешное обновление: {new Date(catalogSavedAt).toLocaleString('ru-RU')}
+                    </p>
+                  )}
+                  {catalogError && <p role="alert" className="mt-2 text-sm font-semibold text-amber-950">{catalogError}</p>}
+                  {catalogLoading && <p role="status" className="mt-2 text-sm font-semibold text-amber-900">Повторно проверяем Shop API…</p>}
+                </div>
+                <Button variant="secondary" onClick={() => void refreshCatalog()} disabled={catalogLoading}>
+                  {catalogLoading ? 'Проверяем…' : 'Повторить запрос'}
+                </Button>
+              </Card>
+            )}
+
+            {catalogSource === 'demo' && (
+              <Card className="flex flex-col items-start gap-3 border-amber-200 bg-amber-50 p-5 sm:p-6">
+                <div>
+                  <h3 className="font-extrabold text-amber-950">Shop API недоступен — показан демо-каталог</h3>
+                  <p className="mt-1 text-sm font-medium text-amber-900">
+                    Товары и цены условные. Добавление в корзину и оформление недоступны в демо-режиме.
+                  </p>
+                  {catalogError && <p role="alert" className="mt-2 text-sm font-semibold text-amber-950">{catalogError}</p>}
+                  {catalogLoading && <p role="status" className="mt-2 text-sm font-semibold text-amber-900">Повторно проверяем Shop API…</p>}
+                </div>
+                <Button variant="secondary" onClick={() => void refreshCatalog()} disabled={catalogLoading}>
+                  {catalogLoading ? 'Проверяем…' : 'Повторить запрос'}
+                </Button>
+              </Card>
+            )}
+
+            {catalogLoading && products.length > 0 && catalogSource === 'api' && (
+              <p role="status" className="text-sm font-semibold text-slate-500">Обновляем каталог магазина…</p>
+            )}
+
+            {filtered.length === 0 ? (
+              <EmptyState
+                eyebrow="Ничего не найдено"
+                title="Лисёнок не нашёл такой товар"
+                text="Попробуйте изменить запрос или выбрать другую категорию."
+                image="/images/fox-sad.png"
+                imageAlt="Лисёнок грустит и ищет товар"
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {filtered.map((product) => (
+                  <ProductCard key={product.id} product={product} canAddToCart={catalogSource !== 'demo'} />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </section>
