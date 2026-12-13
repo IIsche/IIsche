@@ -70,6 +70,7 @@ Swagger: http://127.0.0.1:8000/docs. Проверка: http://127.0.0.1:8000/api
 | `OFFER_TTL_MINUTES` | `30` | Срок жизни оффера |
 | `SIMULATION_CASES_PATH` | `tests/harness/test_cases.json` | Набор событий для batch-симулятора |
 | `AGENT_DB_PATH` | `agent.sqlite` | Идемпотентность выпуска в реальном графе агента |
+| `CORS_ORIGINS` | `*` | Origin фронтенда для CORS; в проде — список через запятую |
 
 **Не указывайте один и тот же SQLite-файл в `SHOP_DATABASE_URL` и
 `CLAIMS_DB_PATH`:** таблицы `policies` имеют разные схемы. Связь обеспечивается
