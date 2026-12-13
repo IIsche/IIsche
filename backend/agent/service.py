@@ -11,16 +11,31 @@
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.agent import retrieval
 from backend.agent.graph import run_agent
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Insurance Agent API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Старт сервиса: строим RAG-индекс базовых правил из базы знаний."""
+    rules = retrieval.load_default_rules()
+    retrieval.build_index(rules)
+    if rules:
+        logger.info("retrieval index built with %d rules", len(rules))
+    else:
+        logger.warning("retrieval index is empty: базовые правила не найдены")
+    yield
+
+
+app = FastAPI(title="Insurance Agent API", version="1.0.0", lifespan=lifespan)
 
 # Для хакатона: фронтенд на другом origin. В проде — сузить allow_origins.
 app.add_middleware(
@@ -42,7 +57,7 @@ async def _handle(request: Request, endpoint: str) -> dict[str, Any]:
     try:
         payload = await request.json()
         if not isinstance(payload, dict):
-            raise ValueError("Payload должен быть JSON-объектом")
+            raise TypeError("Payload должен быть JSON-объектом")
         request_id = payload.get("request_id")
         return run_agent(payload, endpoint=endpoint)
     except Exception as exc:
