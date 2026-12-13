@@ -322,4 +322,6 @@ $RECYCLE.BIN/
 *.sqlite
 *.sqlite3
 *.db
-data/
+# data/ — рабочие БД агента; коммитим только справочник правил
+data/*
+!data/coverage_rules.json
