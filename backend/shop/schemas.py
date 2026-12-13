@@ -37,3 +37,12 @@ class DemoClaimRequest(BaseModel):
     damage_amount: Decimal = Field(ge=0)
     occurred_at: Optional[datetime] = None
     description: Optional[str] = None
+
+
+class CoverageCheckRequest(BaseModel):
+    """Проверка покрытия товара через агент (или template fallback)."""
+
+    product_id: str = Field(min_length=1)
+    request_id: Optional[str] = None
+    # Для strict-прокси по умолчанию false; demo вызывает с allow_fallback=True.
+    allow_fallback: bool = False
