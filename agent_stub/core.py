@@ -79,6 +79,20 @@ def explain_coverage(payload: dict) -> dict:
     }
 
 
+def check_coverage(payload: dict) -> dict:
+    """Упрощённая проверка покрытия: summary/clause_ids без вложенности."""
+    data = explain_coverage(payload)
+    if "error" in data:
+        return data
+    explanation = data.get("explanation") or {}
+    return {
+        "request_id": data.get("request_id"),
+        "summary": explanation.get("summary", []),
+        "clause_ids": explanation.get("clause_ids", []),
+        "source": "stub",
+    }
+
+
 def issue_policy(payload: dict) -> dict:
     request_id = payload.get("request_id")
     operation_id = payload.get("operation_id")
