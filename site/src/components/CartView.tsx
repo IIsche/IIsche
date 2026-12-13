@@ -15,10 +15,15 @@ import {
   type PolicyDto,
 } from '@/api/shopApi';
 import { saveCheckout } from '@/api/orderHistory';
-import { Button, Card, EmptyState } from './ui';
+import { Button, Card, EmptyState, Input } from './ui';
 import { InsuranceWidget } from './InsuranceWidget';
 
-const DEMO_CUSTOMER = { name: 'Иван Петров', contact: 'ivan@example.com' };
+interface CheckoutCustomer {
+  name: string;
+  contact: string;
+}
+
+type CustomerFieldErrors = Partial<Record<keyof CheckoutCustomer, string>>;
 
 interface CreatedPolicy {
   order: OrderDto;
@@ -31,11 +36,45 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
   const { push } = useToast();
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [buyingAll, setBuyingAll] = useState(false);
+  const [customer, setCustomer] = useState<CheckoutCustomer>({ name: '', contact: '' });
+  const [customerErrors, setCustomerErrors] = useState<CustomerFieldErrors>({});
 
   const goodsTotal = useMemo(() => items.reduce((sum, item) => sum + item.lineTotal, 0), [items]);
   const insuredCount = items.filter((item) => item.hasInsurance).length;
 
-  async function createPolicy(item: (typeof items)[number]): Promise<CreatedPolicy> {
+  function updateCustomer(field: keyof CheckoutCustomer, value: string) {
+    setCustomer((current) => ({ ...current, [field]: value }));
+    setCustomerErrors((current) => ({ ...current, [field]: undefined }));
+  }
+
+  function getCheckoutCustomer(): CheckoutCustomer | null {
+    const name = customer.name.trim();
+    const contact = customer.contact.trim();
+    const errors: CustomerFieldErrors = {};
+
+    if (!name) errors.name = 'Укажите имя покупателя.';
+    else if (name.length > 200) errors.name = 'Имя должно быть не длиннее 200 символов.';
+
+    if (!contact) {
+      errors.contact = 'Укажите email или номер телефона для связи.';
+    } else if (contact.length > 200) {
+      errors.contact = 'Контакт должен быть не длиннее 200 символов.';
+    } else {
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+      const phoneDigits = contact.replace(/\D/g, '');
+      const isPhone = /^\+?[\d\s().-]+$/.test(contact) && phoneDigits.length >= 10 && phoneDigits.length <= 15;
+      if (!isEmail && !isPhone) errors.contact = 'Введите корректный email или номер телефона.';
+    }
+
+    setCustomerErrors(errors);
+    if (errors.name || errors.contact) {
+      push('Проверьте данные покупателя', 'Заполните имя и укажите корректный контакт для оформления заказа.');
+      return null;
+    }
+    return { name, contact };
+  }
+
+  async function createPolicy(item: (typeof items)[number], buyer: CheckoutCustomer): Promise<CreatedPolicy> {
     // Keep the existing per-device flow: each selected device gets its own API cart, offer and order.
     const temporaryCart = await createCart();
     const filledCart = await addCartItem(temporaryCart.id, item.product.id, item.quantity);
@@ -47,7 +86,7 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
         cart_id: filledCart.id,
         offer_id: offerResponse.offer.id,
         insurance_decision: 'accepted',
-        customer: DEMO_CUSTOMER,
+        customer: buyer,
       }, idempotencyKey);
       const returnedPolicy = result.policy || result.order.policy;
       if (!returnedPolicy) {
@@ -79,9 +118,12 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
   }
 
   async function buyOne(item: (typeof items)[number]) {
+    const buyer = getCheckoutCustomer();
+    if (!buyer) return;
+
     setBuyingId(item.product.id);
     try {
-      const created = await createPolicy(item);
+      const created = await createPolicy(item, buyer);
       try {
         await remove(item.product.id);
       } catch (error) {
@@ -110,6 +152,9 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
       return;
     }
 
+    const buyer = getCheckoutCustomer();
+    if (!buyer) return;
+
     setBuyingAll(true);
     let completed = 0;
     let issued = 0;
@@ -119,7 +164,7 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     for (const item of selected) {
       setBuyingId(item.product.id);
       try {
-        const created = await createPolicy(item);
+        const created = await createPolicy(item, buyer);
         totalPremium += created.premium;
         completed += 1;
         if (created.policy.status === 'issued') issued += 1;
@@ -275,34 +320,104 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
                 <ShoppingCart className="h-5 w-5" />
               </span>
             </div>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="font-semibold text-slate-500">Товары</dt>
-                <dd className="font-extrabold text-slate-900">{formatMoney(goodsTotal)}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="font-semibold text-slate-500">Страхование ({insuredCount})</dt>
-                <dd className="text-right font-extrabold text-[#3860BA]">по предложению магазина</dd>
-              </div>
-              <div className="flex justify-between gap-3 border-t border-slate-200 pt-3">
-                <dt className="font-extrabold text-slate-900">Сумма товаров</dt>
-                <dd className="text-lg font-extrabold text-slate-900">{formatMoney(goodsTotal)}</dd>
-              </div>
-            </dl>
+            <form
+              className="mt-5 space-y-4"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void buyAll();
+              }}
+            >
+              <section className="space-y-3 border-t border-slate-100 pt-4" aria-labelledby="checkout-customer-heading">
+                <div>
+                  <h3 id="checkout-customer-heading" className="text-sm font-extrabold text-slate-900">Данные покупателя</h3>
+                  <p className="mt-1 text-xs font-medium leading-relaxed text-slate-500">
+                    Эти данные будут переданы магазину для оформления заказа.
+                  </p>
+                </div>
 
-            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-[#E9EEFE] px-3 py-2.5">
-              <img src="/images/fox-run.png" alt="" className="h-12 w-14 shrink-0 object-contain" loading="lazy" />
-              <p className="text-xs font-bold leading-relaxed text-[#284E9C]">Для каждой выбранной покупки магазин рассчитает премию и условия полиса.</p>
-            </div>
+                <div>
+                  <label htmlFor="checkout-customer-name" className="mb-1.5 block text-xs font-extrabold text-slate-600">
+                    Имя и фамилия
+                  </label>
+                  <Input
+                    id="checkout-customer-name"
+                    name="customerName"
+                    autoComplete="name"
+                    maxLength={200}
+                    required
+                    value={customer.name}
+                    onChange={(event) => updateCustomer('name', event.currentTarget.value)}
+                    aria-invalid={Boolean(customerErrors.name)}
+                    aria-describedby={customerErrors.name ? 'checkout-customer-name-error' : 'checkout-customer-name-help'}
+                    placeholder="Например, Иван Петров"
+                  />
+                  {customerErrors.name ? (
+                    <p id="checkout-customer-name-error" role="alert" className="mt-1.5 text-xs font-semibold text-red-700">
+                      {customerErrors.name}
+                    </p>
+                  ) : (
+                    <p id="checkout-customer-name-help" className="mt-1.5 text-xs text-slate-400">Обязательное поле.</p>
+                  )}
+                </div>
 
-            <Button className="mt-4 w-full" size="lg" onClick={() => void buyAll()} disabled={buyingAll}>
-              {buyingAll ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
-              Оформить полисы ({insuredCount})
-            </Button>
-            <p className="mt-3 text-center text-xs font-medium leading-relaxed text-slate-400">
-              Премия появится в предложении магазина и будет показана после оформления.
-            </p>
-            <Button variant="outline" className="mt-3 w-full" onClick={onGoCatalog}>
+                <div>
+                  <label htmlFor="checkout-customer-contact" className="mb-1.5 block text-xs font-extrabold text-slate-600">
+                    Email или телефон
+                  </label>
+                  <Input
+                    id="checkout-customer-contact"
+                    name="customerContact"
+                    type="text"
+                    maxLength={200}
+                    required
+                    value={customer.contact}
+                    onChange={(event) => updateCustomer('contact', event.currentTarget.value)}
+                    aria-invalid={Boolean(customerErrors.contact)}
+                    aria-describedby={customerErrors.contact ? 'checkout-customer-contact-error' : 'checkout-customer-contact-help'}
+                    placeholder="name@example.com или +7 900 000-00-00"
+                  />
+                  {customerErrors.contact ? (
+                    <p id="checkout-customer-contact-error" role="alert" className="mt-1.5 text-xs font-semibold text-red-700">
+                      {customerErrors.contact}
+                    </p>
+                  ) : (
+                    <p id="checkout-customer-contact-help" className="mt-1.5 text-xs text-slate-400">
+                      Укажите контакт для связи по заказу.
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              <dl className="space-y-3 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="font-semibold text-slate-500">Товары</dt>
+                  <dd className="font-extrabold text-slate-900">{formatMoney(goodsTotal)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="font-semibold text-slate-500">Страхование ({insuredCount})</dt>
+                  <dd className="text-right font-extrabold text-[#3860BA]">по предложению магазина</dd>
+                </div>
+                <div className="flex justify-between gap-3 border-t border-slate-200 pt-3">
+                  <dt className="font-extrabold text-slate-900">Сумма товаров</dt>
+                  <dd className="text-lg font-extrabold text-slate-900">{formatMoney(goodsTotal)}</dd>
+                </div>
+              </dl>
+
+              <div className="flex items-center gap-2 rounded-2xl bg-[#E9EEFE] px-3 py-2.5">
+                <img src="/images/fox-run.png" alt="" className="h-12 w-14 shrink-0 object-contain" loading="lazy" />
+                <p className="text-xs font-bold leading-relaxed text-[#284E9C]">Для каждой выбранной покупки магазин рассчитает премию и условия полиса.</p>
+              </div>
+
+              <Button type="submit" className="w-full" size="lg" disabled={buyingAll}>
+                {buyingAll ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
+                Оформить полисы ({insuredCount})
+              </Button>
+              <p className="text-center text-xs font-medium leading-relaxed text-slate-400">
+                Премия появится в предложении магазина и будет показана после оформления.
+              </p>
+            </form>
+            <Button type="button" variant="outline" className="mt-3 w-full" onClick={onGoCatalog}>
               Продолжить покупки <ArrowRight className="h-4 w-4" />
             </Button>
           </Card>

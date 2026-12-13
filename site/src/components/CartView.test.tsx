@@ -4,7 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CartItem, Product } from '@/types';
 import { useCart, useToast } from '@/store';
 import { CartView } from './CartView';
-import { createCart } from '@/api/shopApi';
+import {
+  addCartItem,
+  checkout,
+  createCart,
+  createInsuranceOffer,
+  getPolicy,
+  type CartDto,
+  type InsuranceOfferResponseDto,
+  type OrderDto,
+  type PolicyDto,
+} from '@/api/shopApi';
 import { saveCheckout } from '@/api/orderHistory';
 
 vi.mock('@/store', () => ({
@@ -54,6 +64,40 @@ const ITEM: CartItem = {
   hasInsurance: true,
 };
 
+const API_CART: CartDto = { id: 'api-cart-1', status: 'open', items: [], items_total: 0 };
+const OFFER: InsuranceOfferResponseDto = {
+  offer: {
+    id: 'offer-1',
+    insurance_product_id: 'insurance-1',
+    premium: 1200,
+    coverage_amount: 50000,
+    coverage_period_days: 365,
+    terms_version: '1.2',
+    status: 'active',
+    expires_at: '2027-01-01T00:00:00.000Z',
+  },
+  cart_total_with_insurance: 66190,
+};
+const POLICY: PolicyDto = {
+  id: 'policy-1',
+  status: 'issued',
+  premium: 1200,
+  coverage_amount: 50000,
+  starts_at: '2026-12-01T10:00:00.000Z',
+  ends_at: '2027-12-01T10:00:00.000Z',
+  terms_version: '1.2',
+};
+const ORDER: OrderDto = {
+  id: 'order-1',
+  status: 'completed',
+  items_total: 64990,
+  policy_total: 1200,
+  grand_total: 66190,
+  customer: { name: 'Мария Иванова', contact: 'maria@example.com' },
+  items: [{ product_id: PHONE.id, name: PHONE.name, quantity: 1, unit_price: 64990, line_total: 64990 }],
+  created_at: '2026-12-01T10:00:00.000Z',
+};
+
 function makeCartState(overrides: Partial<ReturnType<typeof useCart>> = {}) {
   return {
     products: [PHONE],
@@ -88,6 +132,10 @@ function setup(state: ReturnType<typeof useCart> = makeCartState()) {
 
 beforeEach(() => {
   vi.mocked(createCart).mockReset();
+  vi.mocked(addCartItem).mockReset();
+  vi.mocked(createInsuranceOffer).mockReset();
+  vi.mocked(checkout).mockReset();
+  vi.mocked(getPolicy).mockReset();
   vi.mocked(saveCheckout).mockReset();
 });
 
@@ -124,16 +172,64 @@ describe('CartView', () => {
     expect(state.remove).toHaveBeenCalledWith(PHONE.id);
   });
 
+  it('requires a name and a valid contact before starting checkout', () => {
+    const { push } = setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    expect(screen.getByText('Укажите имя покупателя.')).toBeInTheDocument();
+    expect(screen.getByText('Укажите email или номер телефона для связи.')).toBeInTheDocument();
+    expect(createCart).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith(
+      'Проверьте данные покупателя',
+      'Заполните имя и укажите корректный контакт для оформления заказа.',
+    );
+  });
+
+  it('rejects an invalid email or phone number without calling the API', () => {
+    setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'not-a-contact' } });
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    expect(screen.getByText('Введите корректный email или номер телефона.')).toBeInTheDocument();
+    expect(createCart).not.toHaveBeenCalled();
+  });
+
+  it('sends the entered customer details with the API checkout request', async () => {
+    vi.mocked(createCart).mockResolvedValue(API_CART);
+    vi.mocked(addCartItem).mockResolvedValue(API_CART);
+    vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
+    vi.mocked(checkout).mockResolvedValue({ order: ORDER, policy: POLICY });
+    vi.mocked(getPolicy).mockResolvedValue(POLICY);
+    const { onGoPolicies } = setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: '  Мария Иванова  ' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: ' maria@example.com ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    await waitFor(() => expect(onGoPolicies).toHaveBeenCalledOnce());
+    expect(checkout).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: { name: 'Мария Иванова', contact: 'maria@example.com' } }),
+      expect.any(String),
+    );
+    expect(saveCheckout).toHaveBeenCalledWith(ORDER, POLICY);
+  });
+
   it('does not report a successful checkout when the Shop API is unavailable', async () => {
     vi.mocked(createCart).mockRejectedValueOnce(new Error('connection refused'));
     const { onGoPolicies, push } = setup(makeCartState({ items: [ITEM], count: 1 }));
 
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: '+7 (912) 345-67-89' } });
     fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith(
       'Ошибка оформления',
       'Shop API временно недоступен',
     ));
+    expect(createCart).toHaveBeenCalledOnce();
     expect(onGoPolicies).not.toHaveBeenCalled();
     expect(saveCheckout).not.toHaveBeenCalled();
   });
