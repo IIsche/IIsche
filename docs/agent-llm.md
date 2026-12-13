@@ -44,13 +44,13 @@ pip install -r requirements.txt          # ставит langchain-gigachat
 export GIGACHAT_CREDENTIALS=<authorization key>
 export GIGACHAT_SCOPE=GIGACHAT_API_PERS
 export GIGACHAT_VERIFY_SSL=false         # тестовый контур НУЦ Минцифры
-python -m uvicorn backend.agent.service:app --port 8100
+python -m uvicorn backend.agent.service:app --port 8001
 ```
 
 Проверка, что модель действительно отвечает:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8100/v1/explain-coverage \
+curl -s -X POST http://127.0.0.1:8001/v1/explain-coverage \
   -H 'Content-Type: application/json' \
   -d @tests/fixtures/explain-coverage.json | python -m json.tool
 ```
