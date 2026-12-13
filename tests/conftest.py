@@ -29,3 +29,13 @@ def _deterministic_llm(request, monkeypatch):
     monkeypatch.setenv("AGENT_LLM", "off")
     monkeypatch.delenv("GIGACHAT_CREDENTIALS", raising=False)
     monkeypatch.delenv("GIGACHAT_ACCESS_TOKEN", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _reset_retrieval_index():
+    """Изоляция глобального RAG-индекса между тестами."""
+    from backend.agent import retrieval
+
+    retrieval.reset_index()
+    yield
+    retrieval.reset_index()
