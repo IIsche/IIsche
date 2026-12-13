@@ -25,7 +25,7 @@ Shop API должен быть запущен отдельно на порту 8
 - Каталог загружается из `GET /api/v1/products`; корзина синхронизируется через Shop API.
 - Объяснение покрытия и выдержки из правил берутся из `GET /api/v1/products/{product_id}/coverage`.
 - Перед оформлением запрашивается предложение через `POST /api/v1/carts/{cart_id}/insurance-offer`; премия берётся из `offer.premium`.
-- Checkout использует `POST /api/v1/checkout` и обязательный `Idempotency-Key`. Демо-покупатель: Иван Петров, `ivan@example.com`.
+- Checkout использует `POST /api/v1/checkout` и обязательный `Idempotency-Key`. Перед оформлением покупатель вводит имя и контакт (email или телефон); frontend проверяет поля и передаёт их в `customer.name` и `customer.contact` для каждого оформляемого товара.
 - Полисы обновляются через `GET /api/v1/policies/{policy_id}`. Поскольку у API нет списка полисов, браузер сохраняет `order_id` и `policy_id` для демонстрационного списка.
 - Админ-панель отправляет демонстрационное заявление на `POST /api/v1/demo/claim`; история заявления хранится в браузере.
 
