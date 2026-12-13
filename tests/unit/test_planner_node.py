@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from backend.agent import llm as llm_module
 from backend.agent.nodes.planner import PlanDecision, planner
 from backend.agent.schemas import ExplainCoverageRequest
@@ -73,3 +71,26 @@ def test_planner_falls_back_when_llm_disabled(monkeypatch):
     result = planner(_make_state(rules_count=1))
     assert result["plan_use_retrieval"] is True
     assert "LLM недоступен" in result["plan_reasoning"]
+
+
+def test_planner_skips_retrieval_when_many_rules(monkeypatch):
+    """Эвристика: при >=10 правилах retrieval пропускается без вызова LLM."""
+
+    def _boom():
+        raise AssertionError("LLM не должна вызываться при большом числе правил")
+
+    monkeypatch.setattr(llm_module, "get_chat_model", _boom)
+
+    result = planner(_make_state(rules_count=10))
+    assert result["plan_use_retrieval"] is False
+    assert "правил достаточно" in result["plan_reasoning"]
+
+
+def test_planner_below_threshold_asks_llm(monkeypatch):
+    """9 правил — порог не достигнут, решение принимает LLM."""
+    model = _MockModel(PlanDecision(use_retrieval=True, reasoning="правил мало"))
+    monkeypatch.setattr(llm_module, "get_chat_model", lambda: model)
+
+    result = planner(_make_state(rules_count=9))
+    assert result["plan_use_retrieval"] is True
+    assert result["plan_reasoning"] == "правил мало"

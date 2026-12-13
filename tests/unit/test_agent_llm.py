@@ -23,6 +23,7 @@ from backend.agent.nodes.handlers import (
     retrieve_rules,
     save_policy,
 )
+from backend.agent.nodes.planner import PlanDecision
 from backend.agent.router import route_intent
 from backend.agent.schemas import (
     ExplanationDraft,
@@ -104,7 +105,7 @@ ISSUE = {
 
 
 class _Runner:
-    def __init__(self, model: "_ScriptedModel") -> None:
+    def __init__(self, model: _ScriptedModel) -> None:
         self._model = model
 
     def invoke(self, messages):
@@ -118,7 +119,7 @@ class _Runner:
 
 
 class _Bound:
-    def __init__(self, model: "_ScriptedModel") -> None:
+    def __init__(self, model: _ScriptedModel) -> None:
         self._model = model
 
     def invoke(self, messages):
@@ -288,13 +289,14 @@ def test_llm_recommendation_with_unknown_product_falls_back(monkeypatch, agent_d
 def test_llm_explanation_uses_rules_and_passes_reflection(monkeypatch, agent_db):
     model = _ScriptedModel(
         structured=[
+            PlanDecision(use_retrieval=False, reasoning="правил достаточно"),
             ExplanationDraft(
                 summary=[
                     "Падение покрывается: выплата 80%.",
                     "Кража на улице не покрывается.",
                 ],
                 clause_ids=["COVERAGE-1", "EXCLUSION-7"],
-            )
+            ),
         ]
     )
     _patch_model(monkeypatch, model)
@@ -311,6 +313,7 @@ def test_llm_explanation_uses_rules_and_passes_reflection(monkeypatch, agent_db)
 def test_hallucinated_clause_triggers_reflection_retry(monkeypatch, agent_db):
     model = _ScriptedModel(
         structured=[
+            PlanDecision(use_retrieval=False),
             ExplanationDraft(summary=["Придуманный пункт"], clause_ids=["INVALID-999"]),
             ExplanationDraft(
                 summary=["Падение покрывается."], clause_ids=["COVERAGE-1"]
@@ -324,14 +327,14 @@ def test_hallucinated_clause_triggers_reflection_retry(monkeypatch, agent_db):
     assert explanation["clause_ids"] == ["COVERAGE-1"]
     assert result["retry_count"] == 1
     assert result["reflection_error"] is None
-    # вторая попытка получила замечание самопроверки в промпте
-    second_attempt = model.calls[1]
+    # calls[0] — планировщик, calls[1] — первая генерация; retry — calls[2]
+    second_attempt = model.calls[2]
     assert "INVALID-999" in second_attempt[1].content
 
 
 def test_two_bad_answers_fall_back_to_deterministic(monkeypatch, agent_db):
     bad = ExplanationDraft(summary=["Мимо"], clause_ids=["INVALID-999"])
-    model = _ScriptedModel(structured=[bad, bad])
+    model = _ScriptedModel(structured=[PlanDecision(use_retrieval=False), bad, bad])
     _patch_model(monkeypatch, model)
 
     result = _run(EXPLAIN, "/v1/explain-coverage")
@@ -340,8 +343,8 @@ def test_two_bad_answers_fall_back_to_deterministic(monkeypatch, agent_db):
     assert set(explanation["clause_ids"]) == {"COVERAGE-1", "EXCLUSION-7"}
     assert result["llm_used"] is False
     assert result["retry_count"] == 1
-    # ровно две попытки LLM: первая и один retry после reflection
-    assert len(model.calls) == 2
+    # планировщик (1) + две попытки объяснения (первая и retry после reflection)
+    assert len(model.calls) == 3
 
 
 # ---------------------------------------------------------------------------

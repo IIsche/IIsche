@@ -1,4 +1,4 @@
-"""Тесты keyword-RAG модуля и узла retrieval (Domain 3)."""
+"""Тесты keyword-RAG модуля и узла retrieval (Domain 2.5)."""
 
 from __future__ import annotations
 
@@ -36,21 +36,18 @@ EXPLAIN = {
     ],
 }
 
+# Правило COVERAGE-5 НЕ входит в payload EXPLAIN: его появление в результате
+# доказывает, что узел ищет по глобальному индексу, а не по правилам запроса.
 INDEX_RULES = [
+    {
+        "clause_id": "COVERAGE-5",
+        "type": "coverage",
+        "text": "Защита техники от пожара",
+    },
     {
         "clause_id": "EXCLUSION-7",
         "type": "exclusion",
         "text": "Кража вне места хранения (улица, транспорт) не покрывается",
-    },
-    {
-        "clause_id": "COVERAGE-1",
-        "type": "coverage",
-        "text": "Повреждение устройства в результате падения с высоты",
-    },
-    {
-        "clause_id": "LIMIT-1",
-        "type": "limit",
-        "text": "Сумма выплаты не превышает страховую сумму",
     },
 ]
 
@@ -66,15 +63,23 @@ def _validated() -> ExplainCoverageRequest:
     return ExplainCoverageRequest.model_validate(EXPLAIN)
 
 
-def test_retrieval_node_extracts_rules_from_payload():
+def test_retrieval_node_uses_global_index(indexed):
+    """Узел ищет по глобальному индексу, а не по правилам из payload."""
     result = retrieval_node({"validated": _validated()})
-    assert result["retrieved_clause_ids"]
-    assert "COVERAGE-1" in result["retrieved_clause_ids"]
+    # COVERAGE-5 отсутствует в payload — значит использован индекс.
+    assert result["retrieved_clause_ids"] == ["COVERAGE-5"]
     ids = {rule["clause_id"] for rule in result["retrieved_rules"]}
     assert ids == set(result["retrieved_clause_ids"])
 
 
-def test_retrieval_node_uses_global_index(indexed):
+def test_retrieval_node_without_index_returns_empty():
+    """Без построенного индекса узел не подменяет его правилами из payload."""
+    result = retrieval_node({"validated": _validated()})
+    assert result["retrieved_clause_ids"] == []
+    assert result["retrieved_rules"] == []
+
+
+def test_retrieve_rules_ranks_relevant_first(indexed):
     top = retrieval.retrieve_rules("кража на улице", None, limit=2)
     assert top
     assert top[0]["clause_id"] == "EXCLUSION-7"
