@@ -6,7 +6,7 @@
 
 Переменные окружения: SHOP_DATABASE_URL, CLAIMS_DB_PATH, AGENT_BASE_URL
 (по умолчанию http://localhost:8001; asgi://stub — встроенная заглушка агента),
-AGENT_TIMEOUT_SECONDS, PREMIUM_PERCENT, OFFER_TTL_MINUTES.
+AGENT_TIMEOUT_SECONDS, PREMIUM_PERCENT, OFFER_TTL_MINUTES, CORS_ORIGINS.
 """
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -72,9 +72,14 @@ def create_app(
     app.state.agent = agent
     app.state.registry = registry
 
+    cors_origins = [
+        origin.strip()
+        for origin in settings.cors_origins.split(",")
+        if origin.strip()
+    ] or ["*"]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
