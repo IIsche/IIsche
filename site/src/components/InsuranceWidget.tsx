@@ -1,28 +1,66 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Product } from '@/types';
-import { explainInsurance, formatMoney, insurancePriceFor } from '@/data';
+import { getApiErrorMessage, getProductCoverage, labelRisk, type CoverageDto } from '@/api/shopApi';
+import { useToast } from '@/store';
 import { Badge, Button, Checkbox, Dialog } from './ui';
 
 export function InsuranceWidget({
   product,
-  quantity,
   hasInsurance,
   onToggle,
   onBuy,
   buying,
 }: {
   product: Product;
-  quantity: number;
   hasInsurance: boolean;
   onToggle: (value: boolean) => void;
-  onBuy: () => void;
+  onBuy: () => void | Promise<void>;
   buying: boolean;
 }) {
+  const { push } = useToast();
   const [askOpen, setAskOpen] = useState(false);
-  const unitCost = insurancePriceFor(product.price);
-  const totalCost = unitCost * quantity;
-  const sentences = useMemo(() => explainInsurance(product.name, product.price), [product.name, product.price]);
+  const [coverage, setCoverage] = useState<CoverageDto | null>(null);
+  const [coverageLoading, setCoverageLoading] = useState(false);
+  const [coverageError, setCoverageError] = useState<string | null>(null);
+  const coverageRequestId = useRef(0);
+
+  useEffect(() => () => {
+    coverageRequestId.current += 1;
+  }, []);
+
+  async function loadCoverage() {
+    const requestId = coverageRequestId.current + 1;
+    coverageRequestId.current = requestId;
+    setCoverage(null);
+    setCoverageError(null);
+    setCoverageLoading(true);
+    try {
+      const result = await getProductCoverage(product.id);
+      if (coverageRequestId.current === requestId) setCoverage(result);
+    } catch (error) {
+      if (coverageRequestId.current === requestId) setCoverageError(getApiErrorMessage(error));
+    } finally {
+      if (coverageRequestId.current === requestId) setCoverageLoading(false);
+    }
+  }
+
+  function openAssistant() {
+    setAskOpen(true);
+    void loadCoverage();
+  }
+
+  const summaries = useMemo(() => {
+    if (coverage?.agent_summary?.length) return coverage.agent_summary;
+    return coverage?.summary || [];
+  }, [coverage]);
+
+  function startCheckout() {
+    if (!hasInsurance) onToggle(true);
+    void Promise.resolve()
+      .then(onBuy)
+      .catch((error: unknown) => push('Не удалось оформить полис', getApiErrorMessage(error)));
+  }
 
   return (
     <div
@@ -39,7 +77,7 @@ export function InsuranceWidget({
           </span>
           <div>
             <p className="text-sm font-extrabold text-slate-900">Защитить покупку</p>
-            <p className="text-xs font-medium text-slate-500">12 месяцев · от {formatMoney(unitCost)}</p>
+            <p className="text-xs font-medium text-slate-500">Премия рассчитывается магазином</p>
           </div>
         </div>
         <Badge tone="blue"><Sparkles className="h-3 w-3" /> AI-советник</Badge>
@@ -49,18 +87,18 @@ export function InsuranceWidget({
         <Checkbox
           checked={hasInsurance}
           onChange={onToggle}
-          label={`Добавить страхование — ${formatMoney(totalCost)}`}
-          hint="Падение, жидкость, механические повреждения и кража из дома"
+          label={hasInsurance ? 'Защита выбрана для этой покупки' : 'Добавить страхование'}
+          hint="Точная премия появится в предложении магазина перед оформлением."
         />
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="secondary" size="sm" onClick={() => setAskOpen(true)}>
+        <Button variant="secondary" size="sm" onClick={openAssistant}>
           <Sparkles className="h-4 w-4" />
           Почему это выгодно?
         </Button>
         {hasInsurance && (
-          <Button size="sm" onClick={onBuy} disabled={buying}>
+          <Button size="sm" onClick={startCheckout} disabled={buying}>
             {buying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             Оформить полис
           </Button>
@@ -70,14 +108,15 @@ export function InsuranceWidget({
       <Dialog open={askOpen} onClose={() => setAskOpen(false)} title="Понятно о защите покупки">
         <AssistantBody
           productName={product.name}
-          sentences={sentences}
-          totalCost={totalCost}
+          coverage={coverage}
+          summaries={summaries}
+          loading={coverageLoading}
+          error={coverageError}
           hasInsurance={hasInsurance}
           buying={buying}
-          onBuy={() => {
-            if (!hasInsurance) onToggle(true);
-            onBuy();
-          }}
+          coverageDays={coverage?.coverage_period_days}
+          onRetry={() => void loadCoverage()}
+          onBuy={startCheckout}
         />
       </Dialog>
     </div>
@@ -86,34 +125,44 @@ export function InsuranceWidget({
 
 function AssistantBody({
   productName,
-  sentences,
-  totalCost,
+  coverage,
+  summaries,
+  loading,
+  error,
   hasInsurance,
   buying,
+  coverageDays,
+  onRetry,
   onBuy,
 }: {
   productName: string;
-  sentences: string[];
-  totalCost: number;
+  coverage: CoverageDto | null;
+  summaries: string[];
+  loading: boolean;
+  error: string | null;
   hasInsurance: boolean;
   buying: boolean;
+  coverageDays?: number;
+  onRetry: () => void;
   onBuy: () => void;
 }) {
   const [visible, setVisible] = useState(0);
-  const [typing, setTyping] = useState(true);
+  const [typing, setTyping] = useState(false);
 
   useEffect(() => {
-    // Reset the typewriter animation when the product changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setVisible(0);
-    setTyping(true);
     const timers: ReturnType<typeof setTimeout>[] = [];
-    sentences.forEach((_, index) => {
-      timers.push(setTimeout(() => setVisible(index + 1), 650 * (index + 1)));
-    });
-    timers.push(setTimeout(() => setTyping(false), 650 * sentences.length + 350));
+    timers.push(setTimeout(() => {
+      setVisible(0);
+      setTyping(!loading && !error && summaries.length > 0);
+    }, 0));
+    if (!loading && !error) {
+      summaries.forEach((_, index) => {
+        timers.push(setTimeout(() => setVisible(index + 1), 500 * (index + 1)));
+      });
+      timers.push(setTimeout(() => setTyping(false), 500 * summaries.length + 250));
+    }
     return () => timers.forEach(clearTimeout);
-  }, [sentences]);
+  }, [summaries, loading, error]);
 
   return (
     <div>
@@ -123,20 +172,36 @@ function AssistantBody({
         </span>
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-slate-900">Ассистент ЛисПолиса</p>
-          <p className="mt-0.5 text-xs font-semibold text-slate-500">Три коротких ответа — без мелкого шрифта</p>
+          <p className="mt-0.5 text-xs font-semibold text-slate-500">Объяснение по данным магазина</p>
         </div>
         <Badge tone="blue" className="ml-auto max-w-[150px] truncate">{productName}</Badge>
       </div>
 
       <div className="mt-4 space-y-3">
-        {sentences.slice(0, visible).map((sentence, index) => (
-          <div key={index} className="flex gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_4px_14px_rgba(17,35,83,0.04)]">
+        {loading && (
+          <div className="flex items-center gap-2 rounded-2xl border border-slate-100 bg-white p-4 text-sm font-semibold text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin text-[#6595FE]" /> Загружаем объяснение и условия…
+          </div>
+        )}
+        {error && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <p className="text-sm font-semibold text-amber-900">{error}</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>Повторить запрос</Button>
+          </div>
+        )}
+        {!loading && !error && summaries.slice(0, visible).map((summary, index) => (
+          <div key={`${index}-${summary}`} className="flex gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_4px_14px_rgba(17,35,83,0.04)]">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#3860BA] text-xs font-extrabold text-white">
               {index + 1}
             </span>
-            <p className="text-sm font-medium leading-relaxed text-slate-700">{sentence}</p>
+            <p className="text-sm font-medium leading-relaxed text-slate-700">{summary}</p>
           </div>
         ))}
+        {!loading && !error && summaries.length === 0 && (
+          <p className="rounded-2xl border border-slate-100 bg-white p-4 text-sm font-medium text-slate-500">
+            Магазин не вернул краткое объяснение для этого товара.
+          </p>
+        )}
         {typing && (
           <div className="flex items-center gap-2 px-2 text-xs font-semibold text-slate-400">
             <span className="flex gap-1">
@@ -149,21 +214,48 @@ function AssistantBody({
         )}
       </div>
 
-      {!typing && (
-        <div className="mt-5 rounded-[22px] border border-[#D7E2FD] bg-[#F5F7FF] p-4">
-          <p className="flex items-center gap-2 text-sm font-extrabold text-[#284E9C]">
-            <CheckCircle2 className="h-4 w-4" />
-            Итого: {formatMoney(totalCost)} за полис
+      {!loading && !error && coverage && (
+        <div className="mt-4 rounded-[22px] border border-[#D7E2FD] bg-[#F5F7FF] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-extrabold text-[#284E9C]">
+              <CheckCircle2 className="h-4 w-4" />
+              Условия и цитаты из правил
+            </p>
+            <Badge tone="blue">{coverage.terms_version}</Badge>
+          </div>
+          <p className="mt-1 text-xs font-medium text-slate-500">
+            Срок защиты: {coverageDays ? `${coverageDays} дней` : 'указан в полисе'} · Премия рассчитывается в предложении магазина.
           </p>
-          <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600">
-            {hasInsurance
-              ? 'Полис уже добавлен в корзину — нажмите кнопку, чтобы оформить его.'
-              : 'Нажмите кнопку — страхование добавится в корзину и сразу оформится.'}
-          </p>
-          <Button className="mt-3 w-full" onClick={onBuy} disabled={buying}>
-            {buying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-            {hasInsurance ? 'Оформить полис' : 'Добавить и оформить полис'}
-          </Button>
+          <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+            {coverage.clauses.map((clause) => {
+              const text = clause.text || clause.clause_text || '';
+              const citation = clause.citation || clause.clause_id;
+              return (
+                <div key={clause.clause_id} className="rounded-2xl border border-white bg-white/90 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={clause.type === 'exclusion' ? 'red' : 'blue'}>
+                      {clause.risk_code ? labelRisk(clause.risk_code) : clause.type || 'Условие'}
+                    </Badge>
+                    <span className="text-[11px] font-extrabold text-slate-400">{citation}</span>
+                  </div>
+                  <p className="mt-2 text-xs font-medium leading-relaxed text-slate-700">{text}</p>
+                </div>
+              );
+            })}
+          </div>
+          {!typing && (
+            <div className="mt-4 rounded-2xl border border-[#D7E2FD] bg-white p-3.5">
+              <p className="text-xs font-medium leading-relaxed text-slate-600">
+                {hasInsurance
+                  ? 'Защита выбрана. Магазин рассчитает премию по составу корзины перед выпуском полиса.'
+                  : 'Премия будет показана в предложении магазина перед выпуском полиса.'}
+              </p>
+              <Button className="mt-3 w-full" onClick={onBuy} disabled={buying}>
+                {buying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                {hasInsurance ? 'Оформить полис' : 'Добавить и оформить полис'}
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>
