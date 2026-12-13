@@ -26,14 +26,14 @@ Shop API должен быть запущен отдельно на порту 8
 - Объяснение покрытия и выдержки из правил берутся из `GET /api/v1/products/{product_id}/coverage`.
 - Перед оформлением запрашивается предложение через `POST /api/v1/carts/{cart_id}/insurance-offer`; премия берётся из `offer.premium`.
 - Checkout использует `POST /api/v1/checkout` и обязательный `Idempotency-Key`. Перед оформлением покупатель вводит имя и контакт (email или телефон); frontend проверяет поля и передаёт их в `customer.name` и `customer.contact` для каждого оформляемого товара.
-- Полисы обновляются через `GET /api/v1/policies/{policy_id}`. Поскольку у API нет списка полисов, браузер сохраняет `order_id` и `policy_id` для демонстрационного списка.
+- Полисы обновляются через `GET /api/v1/policies/{policy_id}`. В Shop API v1.2 нет списка заказов/полисов, поэтому временно frontend хранит checkout IDs и историю демо-заявлений в `localStorage` этого браузера. Эти данные не синхронизируются между устройствами и могут исчезнуть при очистке хранилища. TODO: заменить локальную историю customer-scoped endpoint'ом, когда backend определит маршрут и проверку принадлежности данных.
 - Админ-панель отправляет демонстрационное заявление на `POST /api/v1/demo/claim`; история заявления хранится в браузере.
 
 ## Vercel
 
 Vite proxy работает только в dev-сервере и не настраивает production-переадресацию. Для Vercel задайте `VITE_API_BASE_URL` как публичный HTTPS API origin с путём `/api/v1` (например, `https://shop-api.example.com/api/v1`) либо настройте серверный rewrite на Shop API. Не указывайте `localhost` или `127.0.0.1` в браузерном URL.
 
-`SHOP_API_ORIGIN` — адрес upstream только для Vite dev proxy; он не публикуется во frontend bundle. `VITE_API_BASE_URL` — публичный адрес API, если выбран прямой HTTPS-вызов из браузера.
+`SHOP_API_ORIGIN` — адрес upstream только для Vite dev proxy; он не публикуется во frontend bundle. `VITE_API_BASE_URL` — публичный адрес API, если выбран прямой HTTPS-вызов из браузера. Пример `shop-api.example.com` — заглушка: для production нужен реальный публичный HTTPS-адрес от backend/deployment-команды; без него Vercel нельзя подключить к работающему API.
 
 ## Проверки
 
