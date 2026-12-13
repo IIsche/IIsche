@@ -10,10 +10,18 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..agent_client import AgentClient, AgentError, AgentUnavailable
+from ..agent_client import (
+    AgentClient,
+    AgentError,
+    AgentInvalidResponse,
+    AgentTimeout,
+    AgentUnavailable,
+)
 from ..config import Settings, now_tz
 from ..errors import (
+    agent_timeout,
     agent_unavailable,
+    invalid_agent_response,
     policy_issuance_failed,
     validation_error,
 )
@@ -217,6 +225,28 @@ def checkout(
     }
     try:
         result = agent.issue_policy(payload)
+    except AgentTimeout as exc:
+        policy.status = "failed"
+        policy.error_code = "AGENT_TIMEOUT"
+        policy.error_message = str(exc)
+        order.status = "completed"
+        session.commit()
+        raise agent_timeout(
+            {"order_id": order.id, "policy_id": policy.id, "agent_error": "AGENT_TIMEOUT"}
+        ) from exc
+    except AgentInvalidResponse as exc:
+        policy.status = "failed"
+        policy.error_code = "INVALID_RESPONSE_SCHEMA"
+        policy.error_message = str(exc)
+        order.status = "completed"
+        session.commit()
+        raise invalid_agent_response(
+            {
+                "order_id": order.id,
+                "policy_id": policy.id,
+                "agent_error": "INVALID_RESPONSE_SCHEMA",
+            }
+        ) from exc
     except AgentUnavailable as exc:
         policy.status = "failed"
         policy.error_code = "AGENT_UNAVAILABLE"
@@ -232,6 +262,14 @@ def checkout(
         policy.error_message = exc.message
         order.status = "completed"
         session.commit()
+        if exc.code == "INVALID_RESPONSE_SCHEMA":
+            raise invalid_agent_response(
+                {
+                    "order_id": order.id,
+                    "policy_id": policy.id,
+                    "agent_error": exc.code,
+                }
+            ) from exc
         raise policy_issuance_failed(
             {"order_id": order.id, "policy_id": policy.id, "agent_error": exc.code}
         )
