@@ -7,6 +7,7 @@
 - React, TypeScript, Vite
 - Tailwind CSS
 - Lucide React
+- Vitest, React Testing Library, jsdom
 
 ## Локальный запуск
 
@@ -34,5 +35,7 @@ Vite proxy работает только в dev-сервере и не наст�
 
 ## Проверки
 
+- `npm test` — unit- и smoke-тесты (backend не требуется; API вызовы замоканы).
+- `npm run test:watch` — запуск тестов в watch-режиме.
 - `npm run build`
 - `npm run lint`
