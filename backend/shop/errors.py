@@ -82,6 +82,24 @@ def agent_unavailable(details: dict | None = None) -> ApiError:
     return ApiError(502, "AGENT_UNAVAILABLE", "ИИ-агент временно недоступен", details)
 
 
+def agent_timeout(details: dict | None = None) -> ApiError:
+    return ApiError(
+        408,
+        "AGENT_TIMEOUT",
+        "ИИ-агент не ответил за отведённый таймаут",
+        details,
+    )
+
+
+def invalid_agent_response(details: dict | None = None) -> ApiError:
+    return ApiError(
+        422,
+        "INVALID_RESPONSE_SCHEMA",
+        "ИИ-агент вернул некорректный ответ",
+        details,
+    )
+
+
 def policy_issuance_failed(details: dict | None = None) -> ApiError:
     return ApiError(502, "POLICY_ISSUANCE_FAILED", "Не удалось выпустить полис", details)
 

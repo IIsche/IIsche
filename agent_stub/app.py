@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """HTTP-заглушка ИИ-агента (Agent API v1): POST /v1/recommend-policy,
-/v1/explain-coverage, /v1/issue-policy. Контракт — docs/agent-contract.md.
+/v1/explain-coverage, /v1/issue-policy и упрощённый /check-coverage.
+Контракт — docs/agent-contract.md.
 
 Запуск отдельным сервисом:
     uvicorn agent_stub.app:app --port 8100
@@ -27,3 +28,8 @@ async def explain_coverage(request: Request):
 @app.post("/v1/issue-policy")
 async def issue_policy(request: Request):
     return JSONResponse(content=core.issue_policy(await request.json()))
+
+
+@app.post("/check-coverage")
+async def check_coverage(request: Request):
+    return JSONResponse(content=core.check_coverage(await request.json()))

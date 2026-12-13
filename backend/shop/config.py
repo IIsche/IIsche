@@ -13,10 +13,11 @@ class Settings:
     database_url: str = "sqlite:///./shop.db"
     # Отдельная SQLite-база claims-контура: её схема policies отличается от shop.db.
     claims_db_path: str = "claims.sqlite3"
-    # URL ИИ-агента (Agent API v1). Специальное значение "asgi://stub"
-    # включает встроенную заглушку агента (для демо и тестов без сети).
-    agent_base_url: str = "http://127.0.0.1:8100"
-    agent_timeout_seconds: float = 10.0
+    # URL ИИ-агента (Agent API v1 + /check-coverage). Таймаут <3 с, чтобы
+    # демо успевало отдать template-based fallback.
+    # Специальное значение "asgi://stub" включает встроенную заглушку агента.
+    agent_base_url: str = "http://localhost:8001"
+    agent_timeout_seconds: float = 2.5
     premium_percent: int = 3
     offer_ttl_minutes: int = 30
     # Максимум пунктов в объяснении агента (согласование с разработчиком агента)

@@ -5,7 +5,7 @@
     uvicorn backend.shop.main:create_app --factory --reload --port 8000
 
 Переменные окружения: SHOP_DATABASE_URL, CLAIMS_DB_PATH, AGENT_BASE_URL
-(по умолчанию http://127.0.0.1:8100; asgi://stub — встроенная заглушка агента),
+(по умолчанию http://localhost:8001; asgi://stub — встроенная заглушка агента),
 AGENT_TIMEOUT_SECONDS, PREMIUM_PERCENT, OFFER_TTL_MINUTES.
 """
 from contextlib import asynccontextmanager
@@ -30,6 +30,7 @@ from .errors import install_error_handlers, policy_not_found, validation_error
 from .schemas import (
     AddCartItemRequest,
     CheckoutRequest,
+    CoverageCheckRequest,
     DemoClaimRequest,
     PatchCartItemRequest,
 )
@@ -41,11 +42,16 @@ from .services import orders as orders_service
 from .services.claims_integration import ensure_policy_registered
 
 
-def create_app(settings: Optional[Settings] = None) -> FastAPI:
+def create_app(
+    settings: Optional[Settings] = None,
+    agent_client: Optional[AgentClient] = None,
+) -> FastAPI:
     settings = settings or Settings.from_env()
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
-    agent = AgentClient(settings.agent_base_url, settings.agent_timeout_seconds)
+    agent = agent_client or AgentClient(
+        settings.agent_base_url, settings.agent_timeout_seconds
+    )
     registry = PolicyRegistry(settings.claims_db_path)
 
     @asynccontextmanager
@@ -105,6 +111,38 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         agent=Depends(get_agent),
     ):
         return insurance_service.build_coverage_explanation(session, app.state.settings, agent, product_id)
+
+    # ---------- 4a. проверка покрытия через агент (strict proxy) ----------
+    @app.post("/api/v1/agent/check-coverage", tags=["agent", "insurance"])
+    def agent_check_coverage(
+        body: CoverageCheckRequest,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        return insurance_service.check_coverage(
+            session,
+            app.state.settings,
+            agent,
+            body.product_id,
+            allow_fallback=body.allow_fallback,
+            request_id=body.request_id,
+        )
+
+    # ---------- 4b. упрощённая демонстрация покрытия (fallback разрешён) ----------
+    @app.post("/api/v1/demo/coverage-check", tags=["demo", "insurance"])
+    def demo_coverage_check(
+        body: CoverageCheckRequest,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        return insurance_service.check_coverage(
+            session,
+            app.state.settings,
+            agent,
+            body.product_id,
+            allow_fallback=True,
+            request_id=body.request_id,
+        )
 
     # ---------- 5–9. корзина ----------
     @app.post("/api/v1/carts", status_code=201, tags=["cart"])

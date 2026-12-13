@@ -53,7 +53,7 @@ python -m uvicorn backend.shop.main:create_app --factory --host 0.0.0.0 --port 8
 Swagger: http://127.0.0.1:8000/docs. Проверка: http://127.0.0.1:8000/api/v1/health.
 
 Для реального агента вместо `asgi://stub` укажите его URL, например
-`http://127.0.0.1:8100`, и запустите сервис агента согласно его документации.
+`http://localhost:8001`, и запустите сервис агента согласно его документации.
 Чтобы агент отвечал через GigaChat, задайте `GIGACHAT_CREDENTIALS` и
 `GIGACHAT_SCOPE`: без них сервис работает детерминированно. Подробности —
 `docs/agent-llm.md`.
@@ -64,8 +64,8 @@ Swagger: http://127.0.0.1:8000/docs. Проверка: http://127.0.0.1:8000/api
 |---|---|---|
 | `SHOP_DATABASE_URL` | `sqlite:///./shop.db` | БД каталога, корзин, заказов и полисов магазина |
 | `CLAIMS_DB_PATH` | `claims.sqlite3` | БД claims-реестра, снимков условий и заявлений |
-| `AGENT_BASE_URL` | `http://127.0.0.1:8100` | Agent API v1; `asgi://stub` — встроенная заглушка |
-| `AGENT_TIMEOUT_SECONDS` | `10` | Таймаут вызова агента |
+| `AGENT_BASE_URL` | `http://localhost:8001` | Agent API v1 + `/check-coverage`; `asgi://stub` — встроенная заглушка |
+| `AGENT_TIMEOUT_SECONDS` | `2.5` | Таймаут вызова агента (<3 с, иначе fallback/408) |
 | `PREMIUM_PERCENT` | `3` | Процент премии |
 | `OFFER_TTL_MINUTES` | `30` | Срок жизни оффера |
 | `SIMULATION_CASES_PATH` | `tests/harness/test_cases.json` | Набор событий для batch-симулятора |
@@ -112,6 +112,19 @@ claims-контуре с неизменяемым снимком условий.
 Дополнительно доступны `GET /api/v1/claims/{claim_id}`,
 `GET /api/v1/policies/{policy_id}/claims`,
 `GET /api/v1/policies/{policy_id}/conditions` и simulator-endpoints.
+
+### Проверка покрытия через агент
+
+- `POST /api/v1/agent/check-coverage` — strict-прокси к агенту:
+  `{"product_id": "prod-001"}`. Ошибки: `502 AGENT_UNAVAILABLE`,
+  `408 AGENT_TIMEOUT`, `422 INVALID_RESPONSE_SCHEMA`.
+- `POST /api/v1/demo/coverage-check` — упрощённая демонстрация: тот же
+  запрос, но при таймауте/невалидном ответе возвращает `200` с
+  template-based `summary` и `fallback: true`.
+- Таймаут агента — 2.5 с (`AGENT_TIMEOUT_SECONDS`), поэтому демо не зависает.
+- Ответ содержит `summary`, `clause_ids`, `source` (`agent`/`template`),
+  `fallback`, `fallback_reason` (при fallback), `product_id`,
+  `insurance_product_id`, `terms_version`.
 
 ## Ошибки
 

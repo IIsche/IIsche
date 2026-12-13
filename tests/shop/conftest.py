@@ -14,7 +14,7 @@ from backend.shop.config import Settings  # noqa: E402
 from backend.shop.main import create_app  # noqa: E402
 
 
-def make_settings(tmp_path, agent_base_url: str = "asgi://stub", timeout: float = 10.0) -> Settings:
+def make_settings(tmp_path, agent_base_url: str = "asgi://stub", timeout: float = 2.5) -> Settings:
     return Settings(
         database_url=f"sqlite:///{tmp_path}/shop-test.db",
         claims_db_path=str(tmp_path / "claims-test.sqlite3"),

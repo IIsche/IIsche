@@ -5,22 +5,38 @@
 Премия считается детерминированно на backend (ADR-3):
 PERCENT_OF_PRODUCT_PRICE, округление до целых рублей ROUND_HALF_UP.
 """
+import uuid
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..agent_client import AgentClient, AgentError, AgentUnavailable
+from ..agent_client import (
+    AgentClient,
+    AgentError,
+    AgentInvalidResponse,
+    AgentTimeout,
+    AgentUnavailable,
+)
 from ..config import Settings, now_tz
 from ..errors import (
+    agent_timeout,
     agent_unavailable,
     cart_is_empty,
+    invalid_agent_response,
     offer_not_found,
     offer_outdated,
     validation_error,
 )
-from ..models import Cart, CartItem, CoverageRule, InsuranceOffer, Product
+from ..models import (
+    Cart,
+    CartItem,
+    CoverageRule,
+    InsuranceOffer,
+    InsuranceProduct,
+    Product,
+)
 from . import catalog
 from .cart import cart_snapshot_hash, get_cart, get_cart_items, items_total, new_id
 
@@ -238,3 +254,186 @@ def build_coverage_explanation(
         ],
         "clauses": [catalog.rule_to_dict(r) for r in rules],
     }
+
+
+# ---------------------------------------------------------------------------
+# /check-coverage: агент + template fallback (<3 с)
+# ---------------------------------------------------------------------------
+
+
+def _rule_payload(rule: CoverageRule) -> dict:
+    text = f"{rule.citation}: {rule.clause_text}" if rule.citation else rule.clause_text
+    data = {
+        "clause_id": rule.clause_id,
+        "type": rule.rule_type,
+        "text": text,
+    }
+    if rule.risk_code:
+        data["risk_code"] = rule.risk_code
+    if rule.payout_percent is not None:
+        data["payout_percent"] = rule.payout_percent
+    if rule.max_payout is not None:
+        data["max_payout"] = rule.max_payout
+    return data
+
+
+def _template_coverage(rules: list[CoverageRule], max_items: int) -> tuple[list[str], list[str]]:
+    """Детерминированный fallback: те же правила, без вызова агента."""
+    groups = {"exclusion": [], "limit": [], "coverage": []}
+    for rule in rules:
+        groups.setdefault(rule.rule_type, []).append(rule)
+
+    summary: list[str] = []
+    for rule in groups["exclusion"]:
+        if len(summary) >= max_items:
+            break
+        summary.append(f"Не покрывается: {rule.clause_text}")
+    for rule in groups["limit"]:
+        if len(summary) >= max_items:
+            break
+        summary.append(f"Ограничение: {rule.clause_text}")
+    for rule in groups["coverage"]:
+        if len(summary) >= max_items:
+            break
+        payout = f", выплата {rule.payout_percent}%" if rule.payout_percent is not None else ""
+        summary.append(f"Покрытие: {rule.clause_text}{payout}.")
+    return summary, [rule.clause_id for rule in rules]
+
+
+def _validate_coverage_result(result: dict, rules: list[CoverageRule]) -> None:
+    summary = result.get("summary")
+    clause_ids = result.get("clause_ids")
+    if (
+        not isinstance(summary, list)
+        or not summary
+        or any(not isinstance(s, str) or not s.strip() for s in summary)
+        or not isinstance(clause_ids, list)
+    ):
+        raise AgentInvalidResponse("check-coverage: пустой или некорректный ответ")
+    allowed = {rule.clause_id for rule in rules}
+    unknown = [cid for cid in clause_ids if cid not in allowed]
+    if unknown:
+        raise AgentInvalidResponse(
+            f"check-coverage: неизвестные clause_id {unknown}"
+        )
+
+
+def _coverage_response(
+    *,
+    request_id: str,
+    product: Product,
+    insurance: InsuranceProduct,
+    rules: list[CoverageRule],
+    summary: list[str],
+    clause_ids: list[str],
+    source: str,
+    fallback: bool,
+    fallback_reason: str | None = None,
+) -> dict:
+    response = {
+        "request_id": request_id,
+        "product_id": product.id,
+        "insurance_product_id": insurance.id,
+        "terms_version": insurance.terms_version,
+        "summary": summary,
+        "clause_ids": clause_ids,
+        "source": source,
+        "fallback": fallback,
+        "rules_count": len(rules),
+    }
+    if fallback_reason:
+        response["fallback_reason"] = fallback_reason
+    return response
+
+
+def check_coverage(
+    session: Session,
+    settings: Settings,
+    agent: AgentClient,
+    product_id: str,
+    *,
+    allow_fallback: bool = False,
+    request_id: str | None = None,
+) -> dict:
+    """Проверка покрытия через агент; при таймауте/невалидном ответе — шаблон.
+
+    ``allow_fallback=False`` (strict proxy) возвращает 408/422; ``True``
+    (demo) всегда отдаёт template-based ответ с ``fallback=true``.
+    """
+    product = catalog.get_product(session, product_id)
+    insurance = catalog.get_insurance_product(session)
+    rules = catalog.get_coverage_rules(session, insurance.terms_version)
+    rid = request_id or f"req-{uuid.uuid4().hex[:12]}"
+    payload = {
+        "request_id": rid,
+        "product": {
+            "id": product.id,
+            "name": product.name,
+            "category": product.category,
+            "price": product.price,
+        },
+        "insurance_product": {
+            "id": insurance.id,
+            "name": insurance.name,
+            "terms_version": insurance.terms_version,
+        },
+        "coverage_rules": [_rule_payload(rule) for rule in rules],
+        "max_items": settings.explanation_summary_limit,
+    }
+
+    def fallback(reason: str) -> dict:
+        summary, clause_ids = _template_coverage(
+            rules, settings.explanation_summary_limit
+        )
+        return _coverage_response(
+            request_id=rid,
+            product=product,
+            insurance=insurance,
+            rules=rules,
+            summary=summary,
+            clause_ids=clause_ids,
+            source="template",
+            fallback=True,
+            fallback_reason=reason,
+        )
+
+    try:
+        result = agent.check_coverage(payload)
+        _validate_coverage_result(result, rules)
+    except AgentTimeout as exc:
+        if allow_fallback:
+            return fallback("agent_timeout")
+        raise agent_timeout(
+            {"agent_error": "AGENT_TIMEOUT", "product_id": product.id}
+        ) from exc
+    except AgentInvalidResponse as exc:
+        if allow_fallback:
+            return fallback("invalid_response")
+        raise invalid_agent_response(
+            {"agent_error": "INVALID_RESPONSE_SCHEMA", "product_id": product.id}
+        ) from exc
+    except AgentError as exc:
+        if exc.code == "INVALID_RESPONSE_SCHEMA":
+            if allow_fallback:
+                return fallback("invalid_response")
+            raise invalid_agent_response(
+                {"agent_error": "INVALID_RESPONSE_SCHEMA", "product_id": product.id}
+            ) from exc
+        raise agent_unavailable(
+            {"agent_error": exc.code, "message": exc.message}
+        ) from exc
+    except AgentUnavailable as exc:
+        raise agent_unavailable(
+            {"agent_error": str(exc), "product_id": product.id}
+        ) from exc
+
+    return _coverage_response(
+        request_id=rid,
+        product=product,
+        insurance=insurance,
+        rules=rules,
+        summary=result["summary"],
+        clause_ids=result["clause_ids"],
+        source=result.get("source", "agent"),
+        fallback=False,
+    )

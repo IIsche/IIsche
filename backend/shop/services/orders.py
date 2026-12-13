@@ -196,7 +196,7 @@ def checkout(
         session.commit()
         return {"order": order_to_dict(session, order)}, 201
 
-    # --- Выпуск полиса через агента (синхронно, timeout 10 с) ---
+    # --- Выпуск полиса через агента (синхронно, timeout 2.5 с) ---
     insured_item = items[0]
     payload = {
         "operation_id": policy.external_operation_id,

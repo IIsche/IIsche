@@ -71,6 +71,54 @@ async def issue_policy(request: Request) -> dict[str, Any]:
     return await _handle(request, endpoint="/v1/issue-policy")
 
 
+@app.post("/check-coverage")
+async def check_coverage(request: Request) -> dict[str, Any]:
+    """Упрощённая операция для демо: summary + clause_ids без вложенности.
+
+    Использует тот же граф/валидацию, что и /v1/explain-coverage. Ошибки
+    возвращаются контрактным объектом {request_id, error}; HTTP-код 200.
+    """
+    request_id: str | None = None
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError("Payload должен быть JSON-объектом")
+        request_id = payload.get("request_id")
+        result = run_agent(payload, endpoint="/v1/explain-coverage")
+        if "error" in result:
+            return result
+        explanation = result.get("explanation") or {}
+        summary = explanation.get("summary")
+        clause_ids = explanation.get("clause_ids")
+        if (
+            not isinstance(summary, list)
+            or not summary
+            or not isinstance(clause_ids, list)
+        ):
+            return {
+                "request_id": request_id,
+                "error": {
+                    "code": "INVALID_RESPONSE_SCHEMA",
+                    "message": "check-coverage: пустой или некорректный ответ",
+                },
+            }
+        return {
+            "request_id": result.get("request_id") or request_id,
+            "summary": summary,
+            "clause_ids": clause_ids,
+            "source": "agent",
+        }
+    except Exception as exc:
+        logger.exception("agent error on /check-coverage")
+        return {
+            "request_id": request_id,
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": f"Внутренняя ошибка агента: {exc}",
+            },
+        }
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
