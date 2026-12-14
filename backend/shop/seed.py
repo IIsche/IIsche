@@ -31,6 +31,16 @@ RISK_CATALOG: dict[str, str] = {
     "INTENT": "Умышленное повреждение",
 }
 
+# Человекочитаемые названия сценариев для фичи Value Narrative (6 покрытий).
+SCENARIO_TITLES: dict[str, str] = {
+    "FALL": "Уронил телефон",
+    "LIQUID": "Залил жидкостью",
+    "MECHANICAL": "Разбил экран",
+    "THEFT_HOME": "Украли из дома/офиса",
+    "FIRE": "Пожар",
+    "POWER_SURGE": "Скачок напряжения",
+}
+
 COVERAGE_RULES_SEED = [
     # 6 покрытий
     ("rule-001", "COVERAGE-1", "Повреждение устройства в результате падения с высоты", "coverage", "FALL", 80, 50000, "П. 2.1"),
