@@ -35,6 +35,10 @@ Vite proxy работает только в dev-сервере и не наст�
 
 `SHOP_API_ORIGIN` — адрес upstream только для Vite dev proxy; он не публикуется во frontend bundle. `VITE_API_BASE_URL` — публичный адрес API, если выбран прямой HTTPS-вызов из браузера. Пример `shop-api.example.com` — заглушка: для production нужен реальный публичный HTTPS-адрес от backend/deployment-команды; без него Vercel нельзя подключить к работающему API.
 
+## Деплой frontend на VDS
+
+Инструкции для пользовательского тестирования через Nginx и same-origin proxy находятся в [`deploy/README.md`](deploy/README.md); конфиг Nginx — в [`deploy/nginx/lispolis.conf`](deploy/nginx/lispolis.conf). Эти файлы описывают только frontend-часть: backend и AI должны быть развернуты отдельно.
+
 ## Проверки
 
 - `npm test` — unit- и smoke-тесты (backend не требуется; API вызовы замоканы).
