@@ -122,10 +122,22 @@ def create_offer(
     }
     try:
         recommendation = agent.recommend_policy(payload)
+    except AgentTimeout as exc:
+        raise agent_timeout({"agent_error": "AGENT_TIMEOUT"}) from exc
+    except AgentInvalidResponse as exc:
+        raise invalid_agent_response(
+            {"agent_error": "INVALID_RESPONSE_SCHEMA"}
+        ) from exc
     except AgentUnavailable as exc:
-        raise agent_unavailable({"agent_error": str(exc)})
+        raise agent_unavailable({"agent_error": str(exc)}) from exc
     except AgentError as exc:
-        raise agent_unavailable({"agent_error": exc.code, "message": exc.message})
+        if exc.code == "INVALID_RESPONSE_SCHEMA":
+            raise invalid_agent_response(
+                {"agent_error": exc.code, "message": exc.message}
+            ) from exc
+        raise agent_unavailable(
+            {"agent_error": exc.code, "message": exc.message}
+        ) from exc
     validate_recommendation(session, recommendation, items, products)
 
     total = items_total(items)
@@ -225,10 +237,26 @@ def build_coverage_explanation(
     }
     try:
         explanation = agent.explain_coverage(payload)
+    except AgentTimeout as exc:
+        raise agent_timeout(
+            {"agent_error": "AGENT_TIMEOUT", "product_id": product.id}
+        ) from exc
+    except AgentInvalidResponse as exc:
+        raise invalid_agent_response(
+            {"agent_error": "INVALID_RESPONSE_SCHEMA", "product_id": product.id}
+        ) from exc
     except AgentUnavailable as exc:
-        raise agent_unavailable({"agent_error": str(exc)})
+        raise agent_unavailable(
+            {"agent_error": str(exc), "product_id": product.id}
+        ) from exc
     except AgentError as exc:
-        raise agent_unavailable({"agent_error": exc.code, "message": exc.message})
+        if exc.code == "INVALID_RESPONSE_SCHEMA":
+            raise invalid_agent_response(
+                {"agent_error": exc.code, "product_id": product.id}
+            ) from exc
+        raise agent_unavailable(
+            {"agent_error": exc.code, "message": exc.message, "product_id": product.id}
+        ) from exc
 
     validate_explanation(explanation, rules, settings)
 

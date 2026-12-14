@@ -74,6 +74,45 @@ def test_demo_coverage_check_success(tmp_path):
     assert body["source"] == "agent"
 
 
+def test_get_product_coverage_returns_frontend_dto(tmp_path):
+    app = _agent_app(tmp_path, _real_agent_transport())
+    with TestClient(app) as client:
+        response = client.get("/api/v1/products/prod-001/coverage")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    # Поля, которые читает site/src/api/shopApi.ts (CoverageDto).
+    assert body["insurance_product_id"] == "device-protection"
+    assert body["coverage_amount"] == 50000
+    assert body["coverage_period_days"] == 365
+    assert body["terms_version"] == "1.0.0"
+    assert body["agent_summary"]
+    assert body["summary"]
+    assert isinstance(body["clauses"], list) and len(body["clauses"]) == 14
+    for clause in body["clauses"]:
+        assert clause["clause_id"]
+        assert clause.get("text") or clause.get("clause_text")
+    fall = next(c for c in body["clauses"] if c["clause_id"] == "COVERAGE-1")
+    assert fall["citation"] == "П. 2.1"
+    exclusion = next(c for c in body["clauses"] if c["clause_id"] == "EXCLUSION-7")
+    assert exclusion["citation"] == "П. 3.4"
+
+
+def test_get_product_coverage_maps_timeout_to_408(tmp_path):
+    app = _agent_app(tmp_path, _timeout_transport())
+    with TestClient(app) as client:
+        response = client.get("/api/v1/products/prod-001/coverage")
+    assert response.status_code == 408
+    assert response.json()["code"] == "AGENT_TIMEOUT"
+
+
+def test_get_product_coverage_maps_invalid_schema_to_422(tmp_path):
+    app = _agent_app(tmp_path, _invalid_schema_transport())
+    with TestClient(app) as client:
+        response = client.get("/api/v1/products/prod-001/coverage")
+    assert response.status_code == 422
+    assert response.json()["code"] == "INVALID_RESPONSE_SCHEMA"
+
+
 def test_agent_check_coverage_unavailable(client_no_agent):
     response = client_no_agent.post(
         "/api/v1/agent/check-coverage",

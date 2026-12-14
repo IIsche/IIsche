@@ -22,6 +22,8 @@ class Settings:
     offer_ttl_minutes: int = 30
     # Максимум пунктов в объяснении агента (согласование с разработчиком агента)
     explanation_summary_limit: int = 6
+    # CORS для фронтенда: "*" локально или список origin через запятую в проде.
+    cors_origins: str = "*"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -34,6 +36,7 @@ class Settings:
             ),
             premium_percent=int(os.getenv("PREMIUM_PERCENT", cls.premium_percent)),
             offer_ttl_minutes=int(os.getenv("OFFER_TTL_MINUTES", cls.offer_ttl_minutes)),
+            cors_origins=os.getenv("CORS_ORIGINS", cls.cors_origins),
         )
 
 
