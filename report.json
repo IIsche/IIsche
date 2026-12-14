@@ -1,0 +1,15 @@
+{
+  "total": 40,
+  "verdict_correct": 40,
+  "verdict_accuracy": 1.0,
+  "payout_cases": 20,
+  "amount_exact": 20,
+  "calc_accuracy": 1.0,
+  "denials_without_clause": 0,
+  "gates": {
+    "verdict_accuracy_ge_0_9": true,
+    "calc_accuracy_eq_1": true,
+    "denials_without_clause_eq_0": true
+  },
+  "failures": []
+}
