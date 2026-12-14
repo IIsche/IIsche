@@ -58,6 +58,11 @@ Swagger: http://127.0.0.1:8000/docs. Проверка: http://127.0.0.1:8000/api
 `GIGACHAT_SCOPE`: без них сервис работает детерминированно. Подробности —
 `docs/agent-llm.md`.
 
+```bash
+export GIGACHAT_CREDENTIALS=<key>
+export GIGACHAT_SCOPE=GIGACHAT_API_PERS
+```
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |

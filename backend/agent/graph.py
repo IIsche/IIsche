@@ -3,9 +3,11 @@
 Топология:
 
     START -> route_intent --(conditional)--> recommend_policy --> END
-                                        ├──> explain_coverage --> reflection
-                                        │        ^                  │
-                                        │        └── retry ─────────┘
+                                        ├──> planner --(plan)--> retrieval
+                                        │        └─────────────> explain_coverage
+                                        │                              │
+                                        │                              v
+                                        │        reflection --(retry)--> explain_coverage
                                         ├──> issue_policy      --> END
                                         └──> error_handler     --> END
 
@@ -29,8 +31,11 @@ from backend.agent.nodes.handlers import (
     recommend_policy,
     reflection,
 )
+from backend.agent.nodes.planner import planner
+from backend.agent.nodes.retrieval import retrieval_node
 from backend.agent.router import (
     route_after_intent,
+    route_after_planner,
     route_after_reflection,
     route_intent,
 )
@@ -46,6 +51,8 @@ def build_agent_graph(checkpointer: Any | None = None) -> Any:
     builder = StateGraph(AgentState)
 
     builder.add_node("route_intent", route_intent)
+    builder.add_node("planner", planner)
+    builder.add_node("retrieval", retrieval_node)
     builder.add_node("recommend_policy", recommend_policy)
     builder.add_node("explain_coverage", explain_coverage)
     builder.add_node("issue_policy", issue_policy)
@@ -59,15 +66,27 @@ def build_agent_graph(checkpointer: Any | None = None) -> Any:
         route_after_intent,
         {
             "recommend_policy": "recommend_policy",
-            "explain_coverage": "explain_coverage",
+            "planner": "planner",
             "issue_policy": "issue_policy",
             "error_handler": "error_handler",
+        },
+    )
+
+    # Planner решает, нужен ли retrieval перед объяснением покрытия.
+    builder.add_conditional_edges(
+        "planner",
+        route_after_planner,
+        {
+            "retrieval": "retrieval",
+            "explain_coverage": "explain_coverage",
         },
     )
 
     builder.add_edge("recommend_policy", END)
     builder.add_edge("issue_policy", END)
     builder.add_edge("error_handler", END)
+
+    builder.add_edge("retrieval", "explain_coverage")
 
     # Reflection: самопроверка объяснения и, при провале, повтор генерации.
     builder.add_edge("explain_coverage", "reflection")
@@ -104,4 +123,4 @@ def run_agent(
     }
 
 
-__all__ = ["build_agent_graph", "agent_graph", "run_agent"]
+__all__ = ["agent_graph", "build_agent_graph", "run_agent"]

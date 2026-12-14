@@ -51,16 +51,16 @@ def test_agent_state_is_typed_dict():
     assert st["request_id"] == "req-001" and st["intent"] is None
 
 
-@pytest.mark.parametrize("payload,expected", [
-    (RECOMMEND, "recommend_policy"),
-    (EXPLAIN, "explain_coverage"),
-    (ISSUE, "issue_policy"),
+@pytest.mark.parametrize("payload,expected,next_node", [
+    (RECOMMEND, "recommend_policy", "recommend_policy"),
+    (EXPLAIN, "explain_coverage", "planner"),
+    (ISSUE, "issue_policy", "issue_policy"),
 ])
-def test_route_intent_by_endpoint(payload, expected):
+def test_route_intent_by_endpoint(payload, expected, next_node):
     st = route_intent(make_initial_state(payload))
     assert st["intent"] == expected
     assert not st.get("validation_error")
-    assert route_after_intent(st) == expected
+    assert route_after_intent(st) == next_node
 
 
 @pytest.mark.parametrize("endpoint,expected", [

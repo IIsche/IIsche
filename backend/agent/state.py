@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Optional, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
@@ -39,28 +39,32 @@ class AgentState(TypedDict, total=False):
         reflection_error: замечания самопроверки, которые видны следующей
                         попытке генерации.
         retrieved_clause_ids: правила, отобранные RAG-поиском для промпта.
+        retrieved_rules: сами объекты отобранных правил (не только id).
+        plan_use_retrieval: решение planner — вызывать ли узел retrieval.
+        plan_reasoning: короткое обоснование решения планировщика.
     """
 
     raw_payload: dict[str, Any]
-    endpoint: Optional[str]
-    request_id: Optional[str]
-    intent: Optional[str]
-    routing_source: Optional[str]
-    validated: Optional[
-        RecommendPolicyRequest | ExplainCoverageRequest | IssuePolicyRequest
-    ]
-    validation_error: Optional[dict[str, str]]
-    response: Optional[dict[str, Any]]
+    endpoint: str | None
+    request_id: str | None
+    intent: str | None
+    routing_source: str | None
+    validated: RecommendPolicyRequest | ExplainCoverageRequest | IssuePolicyRequest | None
+    validation_error: dict[str, str] | None
+    response: dict[str, Any] | None
     messages: Annotated[list[AnyMessage], add_messages]
     llm_used: bool
     llm_failed: bool
     retry_count: int
-    reflection_error: Optional[str]
+    reflection_error: str | None
     retrieved_clause_ids: list[str]
+    retrieved_rules: list[dict[str, Any]]
+    plan_use_retrieval: bool
+    plan_reasoning: str
 
 
 def make_initial_state(
-    raw_payload: dict[str, Any], endpoint: Optional[str] = None
+    raw_payload: dict[str, Any], endpoint: str | None = None
 ) -> AgentState:
     """Начальное состояние для вызова графа."""
     return AgentState(
@@ -78,6 +82,9 @@ def make_initial_state(
         retry_count=0,
         reflection_error=None,
         retrieved_clause_ids=[],
+        retrieved_rules=[],
+        plan_use_retrieval=False,
+        plan_reasoning="",
     )
 
 

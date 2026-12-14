@@ -55,7 +55,7 @@ _INTENT_HINTS = {
 
 def _detect_by_keywords(payload: dict[str, Any]) -> Intent | None:
     """Эвристика: уникальные поля payload как голоса за каждый интент."""
-    keys = {k.lower() for k in payload.keys()}
+    keys = {k.lower() for k in payload}
 
     scores: dict[Intent, int] = {i: 0 for i in Intent}
     for key in ("items", "cart_id", "available_insurance_products"):
@@ -188,10 +188,24 @@ _SCHEMA_BY_INTENT = {i.value: s for i, s in ENDPOINT_INTENTS.values()}
 
 
 def route_after_intent(state: AgentState) -> str:
-    """Conditional-edge function: имя следующего узла по результатам роутинга."""
+    """Conditional-edge function: имя следующего узла по результатам роутинга.
+
+    Для explain_coverage следующая остановка — planner: он решает, нужен ли
+    узел retrieval, или можно сразу переходить к explain_coverage.
+    """
     if state.get("validation_error"):
         return "error_handler"
-    return state.get("intent") or "error_handler"
+    intent = state.get("intent")
+    if intent == "explain_coverage":
+        return "planner"
+    return intent or "error_handler"
+
+
+def route_after_planner(state: AgentState) -> str:
+    """Conditional-edge function: после planner — retrieval или explain."""
+    if state.get("plan_use_retrieval"):
+        return "retrieval"
+    return "explain_coverage"
 
 
 def route_after_reflection(state: AgentState) -> str:
@@ -202,9 +216,10 @@ def route_after_reflection(state: AgentState) -> str:
 
 
 __all__ = [
-    "route_intent",
     "classify_intent",
     "classify_intent_llm",
     "route_after_intent",
+    "route_after_planner",
     "route_after_reflection",
+    "route_intent",
 ]

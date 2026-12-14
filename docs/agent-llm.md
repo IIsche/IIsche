@@ -11,31 +11,36 @@
 START
   └→ route_intent            классификатор намерения (LLM или эвристика)
        ├→ recommend_policy   подбор продукта            → END
-       ├→ explain_coverage   объяснение условий
-       │    └→ reflection    проверка цитат и формата
-       │         ├→ explain_coverage  (retry, не больше 2 попыток LLM)
-       │         └→ END
+       ├→ planner            планировщик: нужен ли retrieval?
+       │    ├→ retrieval     поиск правил по индексу (keyword RAG)
+       │    │    └→ explain_coverage
+       │    └→ explain_coverage   (retrieval пропущен)
+       │         └→ reflection    проверка цитат и формата
+       │              ├→ explain_coverage  (retry, не больше 2 попыток LLM)
+       │              └→ END
        ├→ issue_policy       выпуск полиса (tool calling) → END
        └→ error_handler      неизвестное намерение        → END
 ```
 
 Узлы и переходы описаны в `backend/agent/graph.py`, бизнес-логика — в
-`backend/agent/nodes/handlers.py`, классификатор — в `backend/agent/router.py`,
-обвязка над GigaChat — в `backend/agent/llm.py`.
+`backend/agent/nodes/handlers.py`, планировщик — в `backend/agent/nodes/planner.py`,
+узел поиска — в `backend/agent/nodes/retrieval.py`, классификатор — в
+`backend/agent/router.py`, обвязка над GigaChat — в `backend/agent/llm.py`.
 
 ## Соответствие критериям агентности
 
 | Критерий | Балл | Где реализован | Что делает LLM |
 | --- | --- | --- | --- |
 | Role | 2 | `handlers.SYSTEM_PROMPT` | Роль эксперта по микрострахованию; передаётся первым сообщением (`SystemMessage`) в каждый вызов |
-| Reasoning | 2.5 | `router.classify_intent_llm`, `_recommend_with_llm`, `_explain_with_llm` | Выбирает намерение, продукт и формулировки вместо `if`-ов и шаблонов (LLM выбирает намерение и формулировки, но планирование цепочки рассуждений — следующий шаг) |
+| Reasoning | 3 | `nodes/planner.planner`, `router.classify_intent_llm`, `_recommend_with_llm`, `_explain_with_llm` | Сама планирует цепочку: решает, нужен ли retrieval, и выбирает намерение/продукт/формулировки |
 | Action | 3 | `handlers.TOOLS`, `llm.run_tool_loop` | Сама решает, вызывать `check_operation_id`, `generate_policy_number` или `save_policy`, и в каком порядке |
 | Memory | 2 | `graph.build_agent_graph`, `state.messages` | Короткая память диалога через `MemorySaver` и `thread_id`; долговременная — SQLite |
 | Reflection | 2 | `handlers.reflection`, `_validate_citations` | Получает `reflection_error` в следующем промпте и исправляет ответ |
-| Domain knowledge | 2.5 | `handlers.retrieve_rules` | Отвечает только по правилам, найденным в `coverage_rules` (Поиск по ключевым словам, полноценный RAG — следующий шаг) |
+| Domain knowledge | 3 | `retrieval.build_index`, `nodes/retrieval.retrieval_node` | Отдельный узел RAG: индекс строится при старте, `retrieved_clause_ids` идёт в промпт |
 | Autonomy | 3 | `graph.run_agent` | Не задаёт уточняющих вопросов и не ждёт подтверждений: сам выбирает ветку и инструменты |
 
-**Итого: 16.5/21** (честная оценка для защиты; изначально в PR заявлялось 17/21).
+**Итого: 17/21** (Reasoning и Domain подняты до 3; подробное обоснование — в
+`docs/agent-metrics.md`).
 
 ## Как включить
 
@@ -147,18 +152,25 @@ SQLite-транзакции в `issue_policy`: выдуманные модель
 Всего не больше двух попыток LLM (`MAX_LLM_ATTEMPTS = 2`). Если и вторая
 неудачна, включается детерминированный ответ — контракт не нарушается.
 
-## Domain knowledge: поиск по правилам
+## Domain knowledge: узел retrieval и индекс
 
-`retrieve_rules(query, rules, limit=8)` считает пересечение токенов запроса с
-текстом правил, поднимает редкие слова и отдаёт топ-N `clause_id`. Найденные
-правила идут в промпт как единственный источник условий: `SYSTEM_PROMPT`
-запрещает ссылаться на что-либо ещё. Ранжирование устойчиво к порядку входа,
-а при отсутствии совпадений возвращаются первые N правил — модель всё равно
-ограничена переданным набором.
+Поиск по правилам вынесен в отдельный узел `retrieval`
+(`backend/agent/nodes/retrieval.py`), реализация — в `backend/agent/retrieval.py`.
+При старте сервиса (`backend/agent/service.py`, lifespan) строится обратный индекс
+`token -> {clause_id}` из базовых правил (seed магазина или `data/coverage_rules.json`):
+
+```text
+INFO backend.agent.service: retrieval index built with 14 rules
+```
+
+Узел кладёт в состояние `retrieved_clause_ids` и `retrieved_rules`; `explain_coverage`
+использует готовый набор (`handlers._resolve_retrieved`), а при пустом результате берёт
+первые `RAG_LIMIT` правил. `retrieve_rules(query, rules=None, limit=8)` работает и по
+явному списку правил, и по глобальному индексу.
 
 ChromaDB не подключена намеренно: 14 правил ищутся по ключевым словам быстрее,
-чем строится индекс, а интерфейс `retrieve_rules` позволяет заменить реализацию
-без изменения узлов.
+чем строится векторный индекс, а интерфейс `retrieve_rules` позволяет заменить
+реализацию без изменения узлов. Полное обоснование баллов — в `docs/agent-metrics.md`.
 
 ## Что модель не делает никогда
 

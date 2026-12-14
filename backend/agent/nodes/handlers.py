@@ -12,7 +12,7 @@
   ``generate_policy_number``, ``save_policy`` (tool calling);
 * Reflection — узел ``reflection`` проверяет цитаты и длину summary и
   возвращает граф на повторную генерацию (не больше двух попыток);
-* Domain knowledge — ``retrieve_rules`` отбирает релевантные правила (RAG);
+* Domain knowledge — узел ``retrieval`` отбирает релевантные правила (RAG);
 * Autonomy — агент не спрашивает подтверждений: сам выбирает инструменты,
   сам завершает цепочку.
 
@@ -26,11 +26,10 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import sqlite3
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -38,6 +37,7 @@ from langchain_core.tools import tool
 from pydantic import ValidationError
 
 from backend.agent import llm
+from backend.agent.retrieval import retrieve_rules
 from backend.agent.schemas import (
     ExplanationDraft,
     IssuePolicyResponse,
@@ -130,7 +130,7 @@ def _reserve_policy_number(conn: sqlite3.Connection) -> str:
     next_num = conn.execute("SELECT value FROM policy_counter WHERE id = 1").fetchone()[
         0
     ]
-    year = datetime.now(timezone.utc).year
+    year = datetime.now(UTC).year
     return f"POL-{year}-{next_num:06d}"
 
 
@@ -156,7 +156,7 @@ def _issue_response(req: Any, policy_number: str) -> dict[str, Any]:
         "result": {
             "status": "issued",
             "policy_number": policy_number,
-            "issued_at": datetime.now(timezone.utc).isoformat(),
+            "issued_at": datetime.now(UTC).isoformat(),
         },
     }
 
@@ -212,60 +212,10 @@ TOOLS = [check_operation_id, generate_policy_number, save_policy]
 
 
 # ---------------------------------------------------------------------------
-# Domain knowledge (RAG): поиск релевантных правил по ключевым словам
+# Domain knowledge (RAG): реализация вынесена в backend.agent.retrieval
 # ---------------------------------------------------------------------------
-
-_WORD_RE = re.compile(r"[0-9a-zA-Zа-яё]+")
-
-_STOPWORDS = frozenset(
-    {
-        "для",
-        "что",
-        "это",
-        "как",
-        "или",
-        "при",
-        "без",
-        "все",
-        "его",
-        "она",
-        "они",
-        "так",
-        "там",
-        "где",
-    }
-)
-
-
-def _tokens(text: str) -> set[str]:
-    """Нормализованные слова: нижний регистр, длина > 2, без стоп-слов."""
-    words = _WORD_RE.findall(text.lower())
-    return {w for w in words if len(w) > 2 and w not in _STOPWORDS}
-
-
-def retrieve_rules(
-    query: str, rules: list[dict[str, Any]], limit: int = RAG_LIMIT
-) -> list[dict[str, Any]]:
-    """Отбирает релевантные правилу запроса правила (keyword RAG).
-
-    Скоринг — пересечение слов запроса и правила; при равенстве сохраняется
-    исходный порядок правил, поэтому результат детерминирован. Если ни одно
-    правило не совпало, возвращаются первые ``limit`` правил: промпт не
-    должен остаться пустым.
-    """
-    if limit <= 0 or not rules:
-        return []
-    query_tokens = _tokens(query)
-    scored: list[tuple[int, int, dict[str, Any]]] = []
-    for index, rule in enumerate(rules):
-        text = " ".join(
-            str(rule.get(field, ""))
-            for field in ("text", "risk_code", "type", "clause_id")
-        )
-        overlap = len(query_tokens & _tokens(text))
-        scored.append((overlap, index, rule))
-    scored.sort(key=lambda item: (-item[0], item[1]))
-    return [rule for _, _, rule in scored[:limit]]
+# ``retrieve_rules`` реэкспортируется из backend.agent.retrieval (см. импорт
+# выше) — сохраняется обратная совместимость внешних импортов.
 
 
 # ---------------------------------------------------------------------------
@@ -320,8 +270,7 @@ def _generate_explanation_summary(
     Возвращает (summary, clause_ids), где clause_ids — ВСЕ переданные
     идентификаторы (для валидации на backend).
     """
-    if max_items < 0:
-        max_items = 0
+    max_items = max(max_items, 0)
 
     by_type: dict[str, list[dict[str, Any]]] = {
         "exclusion": [],
@@ -363,18 +312,6 @@ def _generate_explanation_summary(
 def _model_for_state(state: AgentState) -> Any | None:
     """Модель для узла; None, если LLM не сконфигурирован."""
     return llm.get_chat_model()
-
-
-def _explain_query(req: Any) -> str:
-    """Текстовый запрос для RAG: товар, категория и продукт страхования."""
-    product = getattr(req, "product", None)
-    insurance = getattr(req, "insurance_product", None)
-    parts = [
-        getattr(product, "name", ""),
-        getattr(product, "category", "") or "",
-        getattr(insurance, "name", ""),
-    ]
-    return " ".join(part for part in parts if part)
 
 
 def _rules_digest(rules: list[dict[str, Any]]) -> str:
@@ -518,13 +455,41 @@ def _node_output(
 # Узлы-обработчики
 # ---------------------------------------------------------------------------
 
+def _resolve_retrieved(
+    state: AgentState, rules_as_dicts: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Правила для промпта: результат узла retrieval или первые RAG_LIMIT.
+
+    Источник — ``retrieved_rules``/``retrieved_clause_ids`` из состояния
+    (их заполняет узел retrieval). Если planner пропустил retrieval или узел
+    не оставил данных, берём первые ``RAG_LIMIT`` правил из payload — промпт
+    не должен остаться пустым.
+    """
+    retrieved = list(state.get("retrieved_rules") or [])
+    if retrieved:
+        return retrieved, [rule["clause_id"] for rule in retrieved]
+
+    retrieved_ids = list(state.get("retrieved_clause_ids") or [])
+    if retrieved_ids:
+        by_id = {rule["clause_id"]: rule for rule in rules_as_dicts}
+        subset = [by_id[cid] for cid in retrieved_ids if cid in by_id]
+        if subset:
+            return subset, [rule["clause_id"] for rule in subset]
+
+    fallback = rules_as_dicts[:RAG_LIMIT]
+    return fallback, [rule["clause_id"] for rule in fallback]
+
+
 def explain_coverage(state: AgentState) -> dict:
-    """Узел POST /v1/explain-coverage: объяснение условий полиса."""
+    """Узел POST /v1/explain-coverage: объяснение условий полиса.
+
+    Отбор правил выполняет отдельный узел ``retrieval``; здесь используется
+    уже отобранный набор из состояния (или первые ``RAG_LIMIT`` как фолбэк).
+    """
     try:
         req = state["validated"]
         rules_as_dicts = [rule.model_dump() for rule in req.coverage_rules]
-        retrieved = retrieve_rules(_explain_query(req), rules_as_dicts)
-        retrieved_ids = [rule["clause_id"] for rule in retrieved]
+        retrieved, retrieved_ids = _resolve_retrieved(state, rules_as_dicts)
 
         model = _model_for_state(state)
         draft = None
@@ -782,12 +747,12 @@ __all__ = [
     "SYSTEM_PROMPT",
     "TOOLS",
     "check_operation_id",
-    "generate_policy_number",
-    "save_policy",
-    "retrieve_rules",
-    "recommend_policy",
-    "explain_coverage",
-    "issue_policy",
-    "reflection",
     "error_handler",
+    "explain_coverage",
+    "generate_policy_number",
+    "issue_policy",
+    "recommend_policy",
+    "reflection",
+    "retrieve_rules",
+    "save_policy",
 ]

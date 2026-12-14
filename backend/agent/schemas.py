@@ -9,10 +9,9 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-
 
 # ---------------------------------------------------------------------------
 # Общие типы
@@ -42,7 +41,7 @@ class ErrorBody(BaseModel):
 class CustomerContext(BaseModel):
     model_config = ConfigDict(extra="allow")  # произвольный контекст из бэкенда
 
-    test_scenario: Optional[str] = None
+    test_scenario: str | None = None
 
 
 class ProductItem(BaseModel):
@@ -68,7 +67,7 @@ class RecommendPolicyRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     request_id: str
-    cart_id: Optional[str] = None
+    cart_id: str | None = None
     customer_context: CustomerContext = Field(default_factory=CustomerContext)
     items: list[ProductItem] = Field(min_length=1)
     available_insurance_products: list[InsuranceProductBrief] = Field(default_factory=list)
@@ -82,8 +81,8 @@ class Recommendation(BaseModel):
 
 class RecommendPolicyResponse(BaseModel):
     request_id: str
-    recommendation: Optional[Recommendation] = None
-    error: Optional[ErrorBody] = None
+    recommendation: Recommendation | None = None
+    error: ErrorBody | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -95,8 +94,8 @@ class ProductRef(BaseModel):
 
     id: str
     name: str
-    category: Optional[str] = None
-    price: Optional[int] = Field(default=None, ge=0, description="Цена в рублях, целое число")
+    category: str | None = None
+    price: int | None = Field(default=None, ge=0, description="Цена в рублях, целое число")
 
 
 class InsuranceProductRef(BaseModel):
@@ -104,7 +103,7 @@ class InsuranceProductRef(BaseModel):
 
     id: str
     name: str
-    terms_version: Optional[str] = None
+    terms_version: str | None = None
 
 
 class CoverageRule(BaseModel):
@@ -113,8 +112,8 @@ class CoverageRule(BaseModel):
     clause_id: str
     type: Literal["coverage", "limit", "exclusion"]
     text: str
-    risk_code: Optional[str] = None
-    payout_percent: Optional[int] = Field(default=None, ge=0, le=100)
+    risk_code: str | None = None
+    payout_percent: int | None = Field(default=None, ge=0, le=100)
 
 
 class ExplainCoverageRequest(BaseModel):
@@ -133,8 +132,8 @@ class Explanation(BaseModel):
 
 class ExplainCoverageResponse(BaseModel):
     request_id: str
-    explanation: Optional[Explanation] = None
-    error: Optional[ErrorBody] = None
+    explanation: Explanation | None = None
+    error: ErrorBody | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -179,10 +178,10 @@ class IssuePolicyRequest(BaseModel):
 
 class IssueResult(BaseModel):
     status: Literal["issued", "failed"]
-    policy_number: Optional[str] = None
-    issued_at: Optional[str] = None
-    error_code: Optional[str] = None
-    message: Optional[str] = None
+    policy_number: str | None = None
+    issued_at: str | None = None
+    error_code: str | None = None
+    message: str | None = None
 
 
 class IssuePolicyResponse(BaseModel):
@@ -230,7 +229,7 @@ class ExplanationDraft(BaseModel):
 # ---------------------------------------------------------------------------
 
 #: соответствие эндпоинт -> (намерение, схема запроса)
-ENDPOINT_INTENTS: dict[str, tuple["Intent", type[BaseModel]]] = {
+ENDPOINT_INTENTS: dict[str, tuple[Intent, type[BaseModel]]] = {
     "/v1/recommend-policy": (Intent.RECOMMEND_POLICY, RecommendPolicyRequest),
     "/v1/explain-coverage": (Intent.EXPLAIN_COVERAGE, ExplainCoverageRequest),
     "/v1/issue-policy": (Intent.ISSUE_POLICY, IssuePolicyRequest),
@@ -244,29 +243,29 @@ INTENT_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 __all__ = [
-    "Intent",
-    "ErrorBody",
-    "CustomerContext",
-    "ProductItem",
-    "InsuranceProductBrief",
-    "RecommendPolicyRequest",
-    "Recommendation",
-    "RecommendPolicyResponse",
-    "ProductRef",
-    "InsuranceProductRef",
-    "CoverageRule",
-    "ExplainCoverageRequest",
-    "Explanation",
-    "ExplainCoverageResponse",
-    "Offer",
-    "InsuredItem",
-    "Customer",
-    "IssuePolicyRequest",
-    "IssueResult",
-    "IssuePolicyResponse",
     "ENDPOINT_INTENTS",
     "INTENT_KEYWORDS",
-    "RouteDecision",
-    "RecommendationDraft",
+    "CoverageRule",
+    "Customer",
+    "CustomerContext",
+    "ErrorBody",
+    "ExplainCoverageRequest",
+    "ExplainCoverageResponse",
+    "Explanation",
     "ExplanationDraft",
+    "InsuranceProductBrief",
+    "InsuranceProductRef",
+    "InsuredItem",
+    "Intent",
+    "IssuePolicyRequest",
+    "IssuePolicyResponse",
+    "IssueResult",
+    "Offer",
+    "ProductItem",
+    "ProductRef",
+    "RecommendPolicyRequest",
+    "RecommendPolicyResponse",
+    "Recommendation",
+    "RecommendationDraft",
+    "RouteDecision",
 ]
