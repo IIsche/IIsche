@@ -46,3 +46,22 @@ class CoverageCheckRequest(BaseModel):
     request_id: Optional[str] = None
     # Для strict-прокси по умолчанию false; demo вызывает с allow_fallback=True.
     allow_fallback: bool = False
+
+
+class ClaimAssistRequest(BaseModel):
+    """Свободное описание случая для Claim Coaching (help me describe)."""
+
+    policy_id: str = Field(min_length=1)
+    user_description: str = Field(min_length=1)
+    occurred_at: str | None = None
+    damage_amount: str | None = None
+    risk_code_hint: str | None = None
+
+
+class ClaimAppealRequest(BaseModel):
+    """Повторное заявление по новому risk_code (оспаривание отказа)."""
+
+    risk_code: str = Field(min_length=1)
+    damage_amount: str = Field(min_length=1)
+    occurred_at: str | None = None
+    description: str | None = None
