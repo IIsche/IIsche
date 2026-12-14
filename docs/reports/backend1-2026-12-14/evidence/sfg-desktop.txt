@@ -1,0 +1,13 @@
+Windows PowerShell
+(C) Корпорация Майкрософт (Microsoft Corporation). Все права защищены.
+
+Попробуйте новую кроссплатформенную оболочку PowerShell (https://aka.ms/pscore6)
+
+PS C:\Users\Екатерина> Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
+
+status
+------
+ok
+
+
+PS C:\Users\Екатерина>

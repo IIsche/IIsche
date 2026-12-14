@@ -1,0 +1,431 @@
+PS C:\Users\Екатерина> cd "C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14"
+>> .\.venv\Scripts\Activate.ps1
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> pip install "openai>=2" "langchain-openai>=1,<2"
+Collecting openai>=2
+  Downloading openai-3.69.0-py3-none-any.whl.metadata (47 kB)
+Collecting langchain-openai<2,>=1
+  Downloading langchain_openai-1.8.10-py3-none-any.whl.metadata (3.5 kB)
+Requirement already satisfied: certifi>=2024.6.2 in .\.venv\Lib\site-packages (from langchain-openai<2,>=1) (2026.11.20)
+Requirement already satisfied: langchain-core<2.0.0,>=1.9.4 in .\.venv\Lib\site-packages (from langchain-openai<2,>=1) (1.9.4)
+Collecting tiktoken>=0.7.0 (from langchain-openai<2,>=1)
+  Downloading tiktoken-0.14.0-cp314-cp314-win_amd64.whl.metadata (6.8 kB)
+Requirement already satisfied: httpx>=0.23.0 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.29.0)
+Requirement already satisfied: jsonpatch>=1.33.0 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (1.49)
+Requirement already satisfied: jsonpointer>=1.9 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (3.12)
+Requirement already satisfied: langchain-protocol>=0.0.22 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.0.22)
+Requirement already satisfied: langsmith<1.0.0,>=0.16.12 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.16.12)
+Requirement already satisfied: packaging>=23.2.0 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (26.4)
+Requirement already satisfied: pydantic<3.0.0,>=2.7.4 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (2.14.4)
+Requirement already satisfied: pyyaml>=5.3.0 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (6.0.4)
+Requirement already satisfied: tenacity!=8.4.0,>=8.1.0 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (9.2.1)
+Requirement already satisfied: typing-extensions>=4.7.0 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (4.16.0)
+Requirement already satisfied: uuid-utils>=0.12.0 in .\.venv\Lib\site-packages (from langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.20.0)
+Requirement already satisfied: anyio<5,>=3.5.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (4.16.0)
+Requirement already satisfied: distro<2,>=1.7.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (1.9.0)
+Requirement already satisfied: httpx2<3,>=2 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (2.18.1)
+Requirement already satisfied: meteorjson>=3.13.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (3.13.0)
+Requirement already satisfied: requests-toolbelt>=1.0.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (1.0.0)
+Requirement already satisfied: requests>=2.0.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (2.34.2)
+Requirement already satisfied: sniffio in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (1.3.1)
+Requirement already satisfied: websockets>=15.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (17.4)
+Requirement already satisfied: xxhash>=3.0.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (4.1.0)
+Requirement already satisfied: zstandard>=0.23.0 in .\.venv\Lib\site-packages (from langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.26.0)
+Requirement already satisfied: idna>=2.8 in .\.venv\Lib\site-packages (from anyio<5,>=3.5.0->langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (3.22)
+Requirement already satisfied: httpcore2==2.18.1 in .\.venv\Lib\site-packages (from httpx2<3,>=2->langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (2.18.1)
+Requirement already satisfied: truststore>=0.10 in .\.venv\Lib\site-packages (from httpx2<3,>=2->langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.10.5)
+Requirement already satisfied: h11>=0.16 in .\.venv\Lib\site-packages (from httpcore2==2.18.1->httpx2<3,>=2->langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.16.0)
+Requirement already satisfied: annotated-types>=0.6.0 in .\.venv\Lib\site-packages (from pydantic<3.0.0,>=2.7.4->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.8.0)
+Requirement already satisfied: pydantic-core==2.50.5 in .\.venv\Lib\site-packages (from pydantic<3.0.0,>=2.7.4->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (2.50.5)
+Requirement already satisfied: typing-inspection>=0.4.4 in .\.venv\Lib\site-packages (from pydantic<3.0.0,>=2.7.4->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (0.4.5)
+Collecting jiter<1,>=0.16.0 (from openai>=2)
+  Downloading jiter-0.19.0-cp314-cp314-win_amd64.whl.metadata (5.3 kB)
+Requirement already satisfied: httpcore==1.* in .\.venv\Lib\site-packages (from httpx>=0.23.0->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (1.0.9)
+Requirement already satisfied: charset_normalizer<4,>=2 in .\.venv\Lib\site-packages (from requests>=2.0.0->langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (3.5.3)
+Requirement already satisfied: urllib3<3,>=1.26 in .\.venv\Lib\site-packages (from requests>=2.0.0->langsmith<1.0.0,>=0.16.12->langchain-core<2.0.0,>=1.9.4->langchain-openai<2,>=1) (2.8.0)
+Collecting regex (from tiktoken>=0.7.0->langchain-openai<2,>=1)
+  Downloading regex-2026.12.10-cp314-cp314-win_amd64.whl.metadata (43 kB)
+Downloading langchain_openai-1.8.10-py3-none-any.whl (161 kB)
+Downloading openai-3.69.0-py3-none-any.whl (2.7 MB)
+   ---------------------------------------- 2.7/2.7 MB 9.8 MB/s  0:00:00
+Downloading jiter-0.19.0-cp314-cp314-win_amd64.whl (225 kB)
+Downloading tiktoken-0.14.0-cp314-cp314-win_amd64.whl (988 kB)
+   ---------------------------------------- 988.0/988.0 kB 1.0 MB/s  0:00:00
+Downloading regex-2026.12.10-cp314-cp314-win_amd64.whl (289 kB)
+Installing collected packages: regex, jiter, tiktoken, openai, langchain-openai
+Successfully installed jiter-0.19.0 langchain-openai-1.8.10 openai-3.69.0 regex-2026.12.10 tiktoken-0.14.0
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> $env:CLOUD_RU_API_KEY="$env:CLOUD_RU_API_KEY="<REDACTED>"
+>> ^C
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> $env:CLOUD_RU_API_KEY="$env:CLOUD_RU_API_KEY=""<REDACTED>""
+>> ^C
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> Copy-Item "backend/agent/llm.py" "backend/agent/llm.py.backup" -Force
+>>
+>> @'
+>> from pathlib import Path
+>>
+>> path = Path("backend/agent/llm.py")
+>> text = path.read_text(encoding="utf-8")
+>>
+>> old_enabled = '''    has_credentials = bool(
+>>         os.environ.get("GIGACHAT_CREDENTIALS")
+>>         or os.environ.get("GIGACHAT_ACCESS_TOKEN")
+>>     )
+>>     if has_credentials:
+>>         return True
+>> '''
+>>
+>> new_enabled = '''    if os.environ.get("CLOUD_RU_API_KEY"):
+>>         return True
+>>     has_credentials = bool(
+>>         os.environ.get("GIGACHAT_CREDENTIALS")
+>>         or os.environ.get("GIGACHAT_ACCESS_TOKEN")
+>>     )
+>>     if has_credentials:
+>>         return True
+>> '''
+>>
+>> old_client = '''    if not llm_enabled():
+>>         return None
+>>     try:
+>>         from langchain_gigachat.chat_models import GigaChat
+>> '''
+>>
+>> new_client = '''    if not llm_enabled():
+>>         return None
+>>
+>>     if os.environ.get("CLOUD_RU_API_KEY"):
+>>         try:
+>>             from langchain_openai import ChatOpenAI
+>>
+>>             return ChatOpenAI(
+>>                 model=os.environ.get(
+>>                     "CLOUD_RU_MODEL", "GigaChat/GigaChat-4-37B-A3"
+>>                 ),
+>>                 api_key=os.environ["CLOUD_RU_API_KEY"],
+>>                 base_url=os.environ.get(
+>>                     "CLOUD_RU_BASE_URL",
+>>                     "https://foundation-models.api.cloud.ru/v1",
+>>                 ),
+>>                 temperature=_env_float("GIGACHAT_TEMPERATURE", 0.0),
+>>                 timeout=_env_float("GIGACHAT_TIMEOUT", 30.0),
+>>                 max_retries=int(_env_float("GIGACHAT_MAX_RETRIES", 1)),
+>>                 extra_body={"provider": {"sort": "price"}},
+>>             )
+>>         except Exception as exc:
+>>             logger.warning("не удалось создать Cloud.ru client: %s", exc)
+>>             return None
+>>
+>>     try:
+>>         from langchain_gigachat.chat_models import GigaChat
+>> '''
+>>
+>> if old_enabled not in text:
+>>     raise SystemExit("Не найден блок llm_enabled; файл не изменён")
+>> if old_client not in text:
+>>     raise SystemExit("Не найден блок get_chat_model; файл не изменён")
+>>
+>> text = text.replace(old_enabled, new_enabled, 1)
+>> text = text.replace(old_client, new_client, 1)
+>> path.write_text(text, encoding="utf-8")
+>> print("Cloud.ru provider добавлен в backend/agent/llm.py")
+>> '@ | python -
+Cloud.ru provider ???????? ? backend/agent/llm.py
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> $env:CLOUD_RU_API_KEY="$env:CLOUD_RU_API_KEY="<REDACTED>"
+>> ^C
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> ^C
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> $env:CLOUD_RU_API_KEY="$env:CLOUD_RU_API_KEY="<REDACTED>"^C
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> $env:CLOUD_RU_API_KEY="$env:CLOUD_RU_API_KEY="<REDACTED>"
+>> ^C
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> $env:CLOUD_RU_API_KEY="<REDACTED>"
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> @'
+>> import os
+>> from openai import OpenAI
+>>
+>> client = OpenAI(
+>>     api_key=os.environ["CLOUD_RU_API_KEY"],
+>>     base_url="https://foundation-models.api.cloud.ru/v1",
+>> )
+>>
+>> response = client.chat.completions.create(
+>>     model="GigaChat/GigaChat-4-37B-A3",
+>>     max_tokens=200,
+>>     temperature=0,
+>>     messages=[
+>>         {
+>>             "role": "user",
+>>             "content": "Ответь одним коротким предложением: подключение работает.",
+>>         }
+>>     ],
+>> )
+>>
+>> print(response.choices[0].message.content)
+>> '@ | python -
+Traceback (most recent call last):
+  File "<stdin>", line 9, in <module>
+  File "C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14\.venv\Lib\site-packages\openai\_utils\_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+  File "C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14\.venv\Lib\site-packages\openai\resources\chat\completions\completions.py", line 1611, in create
+    return self._post(
+           ~~~~~~~~~~^
+        "/chat/completions",
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<53 lines>...
+        stream_cls=Stream[ChatCompletionChunk],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14\.venv\Lib\site-packages\openai\_base_client.py", line 1640, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14\.venv\Lib\site-packages\openai\_base_client.py", line 1251, in request
+    result, response = self._request_with_retries(
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        cast_to, options, stream=stream, stream_cls=stream_cls, observation=observation
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14\.venv\Lib\site-packages\openai\_base_client.py", line 1399, in _request_with_retries
+    raise self._make_status_error_from_response(err.response) from None
+openai.APIStatusError: Error code: 402
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> @'
+>> import os
+>> from openai import OpenAI
+>>
+>> client = OpenAI(
+>>     api_key=os.environ["CLOUD_RU_API_KEY"],
+>>     base_url="https://foundation-models.api.cloud.ru/v1",
+>> )
+>>
+>> response = client.chat.completions.create(
+>>     model="GigaChat/GigaChat-4-37B-A3",
+>>     max_tokens=200,
+>>     temperature=0,
+>>     messages=[
+>>         {
+>>             "role": "user",
+>>             "content": "Ответь одним коротким предложением: подключение работает.",
+>>         }
+>>     ],
+>> )
+>>
+>> print(response.choices[0].message.content)
+>> '@ | python -
+None
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> @'
+>> import os
+>> from openai import OpenAI
+>>
+>> client = OpenAI(
+>>     api_key=os.environ["CLOUD_RU_API_KEY"],
+>>     base_url="https://foundation-models.api.cloud.ru/v1",
+>> )
+>>
+>> response = client.chat.completions.create(
+>>     model="GigaChat/GigaChat-4-37B-A3",
+>>     max_tokens=512,
+>>     temperature=0,
+>>     messages=[
+>>         {
+>>             "role": "user",
+>>             "content": "Напиши ровно: Подключение работает.",
+>>         }
+>>     ],
+>> )
+>>
+>> print("Полный ответ:")
+>> print(response.model_dump_json(indent=2))
+>>
+>> message = response.choices[0].message
+>> print("\nТекст:", message.content)
+>> print("Причина завершения:", response.choices[0].finish_reason)
+>> '@ | python -
+?????? ?????:
+{
+  "id": "chatcmpl-67cd6778-de08-4e22-8620-a7e10086f5f2",
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "logprobs": null,
+      "message": {
+        "content": "\n\nПохоже, текст вашего сообщения отображается некорректно — вместо букв видны вопросительные знаки. Это может быть связано с проблемой кодировки при копировании или передаче данных.\n\nЕсли вы хотите, чтобы я помог с расшифровкой или понял суть вопроса, пришлите, пожалуйста, текст в другом формате (например, скопируйте из текстового редактора, который корректно отображает кириллицу) или уточните, что именно вы хотели спросить.",
+        "refusal": null,
+        "role": "assistant",
+        "annotations": null,
+        "audio": null,
+        "function_call": null,
+        "tool_calls": null,
+        "reasoning": "Пользователь написал фразу с вопросительными знаками и символами, которые выглядят как искажённая кодировка. Скорее всего, это текст в неправильной кодировке, например, UTF-8, прочитанный как Windows-1251 или наоборот. Нужно попытаться расшифровать.\n\nПосмотрю на строку: \"?????? ?????: ??????????? ????????\" — все символы одинаковые, это просто знаки вопроса. Возможно, исходный текст был на кириллице, но при копировании или передаче произошла потеря символов, и остались только вопросительные знаки. Или это тестовое сообщение, где пользователь намеренно заменил буквы на \"?\" для проверки реакции.\n\nУчитывая, что я должен соответствовать законодательству РФ и иметь ограничение знаний до ноября 2026 года, но здесь нет конкретного запроса, просто набор символов. Не вижу нарушения, но и смысла нет. Возможно, пользователь ожидает, что я распознаю кодировку и восстановлю текст. Но без исходных байтов это невозможно — только догадываться.\n\nМожет, это шутка или проверка. Отвечу нейтрально, что не могу распознать текст, и попрошу уточнить. Не буду придумывать содержание, которое может противоречить законодательству. Просто констатирую факт."
+      },
+      "stop_reason": null,
+      "token_ids": null,
+      "routed_experts": null,
+      "weight_versions": null
+    }
+  ],
+  "created": 1797270121,
+  "model": "GigaChat/GigaChat-4-37b-a3",
+  "object": "chat.completion",
+  "metadata": null,
+  "moderation": null,
+  "service_tier": null,
+  "system_fingerprint": "vllm-0.34.1rc1.dev254+gde7cf7f8c-32596e99",
+  "usage": {
+    "completion_tokens": 342,
+    "prompt_tokens": 50,
+    "total_tokens": 392,
+    "completion_tokens_details": {
+      "accepted_prediction_tokens": null,
+      "audio_tokens": null,
+      "reasoning_tokens": 250,
+      "rejected_prediction_tokens": null,
+      "text_tokens": null
+    },
+    "prompt_tokens_details": {
+      "audio_tokens": null,
+      "cache_write_tokens": null,
+      "cached_tokens": 0,
+      "image_tokens": null,
+      "text_tokens": null,
+      "created_cache_tokens": 0,
+      "multimodal_tokens": null
+    }
+  },
+  "prompt_logprobs": null,
+  "prompt_token_ids": null,
+  "prompt_text": null,
+  "kv_transfer_params": null,
+  "ec_transfer_params": null,
+  "metrics": null
+}
+
+?????:
+
+Похоже, текст вашего сообщения отображается некорректно — вместо букв видны вопросительные знаки. Это может быть связано с проблемой кодировки при копировании или передаче данных.
+
+Если вы хотите, чтобы я помог с расшифровкой или понял суть вопроса, пришлите, пожалуйста, текст в другом формате (например, скопируйте из текстового редактора, который корректно отображает кириллицу) или уточните, что именно вы хотели спросить.
+??????? ??????????: stop
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> Copy-Item "backend/agent/llm.py" "backend/agent/llm.py.backup" -Force
+>>
+>> @'
+>> from pathlib import Path
+>>
+>> path = Path("backend/agent/llm.py")
+>> text = path.read_text(encoding="utf-8")
+>>
+>> old_enabled = '''    has_credentials = bool(
+>>         os.environ.get("GIGACHAT_CREDENTIALS")
+>>         or os.environ.get("GIGACHAT_ACCESS_TOKEN")
+>>     )
+>>     if has_credentials:
+>>         return True
+>> '''
+>>
+>> new_enabled = '''    if os.environ.get("CLOUD_RU_API_KEY"):
+>>         return True
+>>     has_credentials = bool(
+>>         os.environ.get("GIGACHAT_CREDENTIALS")
+>>         or os.environ.get("GIGACHAT_ACCESS_TOKEN")
+>>     )
+>>     if has_credentials:
+>>         return True
+>> '''
+>>
+>> old_client = '''    if not llm_enabled():
+>>         return None
+>>     try:
+>>         from langchain_gigachat.chat_models import GigaChat
+>> '''
+>>
+>> new_client = '''    if not llm_enabled():
+>>         return None
+>>
+>>     if os.environ.get("CLOUD_RU_API_KEY"):
+>>         try:
+>>             from langchain_openai import ChatOpenAI
+>>
+>>             return ChatOpenAI(
+>>                 model=os.environ.get(
+>>                     "CLOUD_RU_MODEL", "GigaChat/GigaChat-4-37B-A3"
+>>                 ),
+>>                 api_key=os.environ["CLOUD_RU_API_KEY"],
+>>                 base_url=os.environ.get(
+>>                     "CLOUD_RU_BASE_URL",
+>>                     "https://foundation-models.api.cloud.ru/v1",
+>>                 ),
+>>                 temperature=_env_float("GIGACHAT_TEMPERATURE", 0.0),
+>>                 timeout=_env_float("GIGACHAT_TIMEOUT", 30.0),
+>>                 max_retries=int(_env_float("GIGACHAT_MAX_RETRIES", 1)),
+>>                 extra_body={"provider": {"sort": "price"}},
+>>             )
+>>         except Exception as exc:
+>>             logger.warning("не удалось создать Cloud.ru client: %s", exc)
+>>             return None
+>>
+>>     try:
+>>         from langchain_gigachat.chat_models import GigaChat
+>> '''
+>>
+>> if old_enabled not in text:
+>>     raise SystemExit("Не найден блок llm_enabled; файл не изменён")
+>> if old_client not in text:
+>>     raise SystemExit("Не найден блок get_chat_model; файл не изменён")
+>>
+>> text = text.replace(old_enabled, new_enabled, 1)
+>> text = text.replace(old_client, new_client, 1)
+>> path.write_text(text, encoding="utf-8")
+>> print("Cloud.ru provider добавлен в backend/agent/llm.py")
+>> '@ | python -
+?? ?????? ???? get_chat_model; ???? ?? ???????
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> if (-not (Select-String -Path "requirements.txt" -Pattern "langchain-openai" -Quiet)) {
+>>     Add-Content -Path "requirements.txt" -Value "`n# OpenAI-compatible provider: Cloud.ru Foundation Models`nlangchain-openai>=1,<2"
+>> }
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> python -m py_compile backend/agent/llm.py
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> Remove-Item Env:GIGACHAT_CREDENTIALS -ErrorAction SilentlyContinue
+>> Remove-Item Env:GIGACHAT_ACCESS_TOKEN -ErrorAction SilentlyContinue
+>> Remove-Item Env:GIGACHAT_MODEL -ErrorAction SilentlyContinue
+>> Remove-Item Env:GIGACHAT_BASE_URL -ErrorAction SilentlyContinue
+>> Remove-Item Env:GIGACHAT_SCOPE -ErrorAction SilentlyContinue
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> $env:CLOUD_RU_API_KEY="<REDACTED>"
+>> $env:CLOUD_RU_MODEL="GigaChat/GigaChat-4-37B-A3"
+>> $env:CLOUD_RU_BASE_URL="https://foundation-models.api.cloud.ru/v1"
+>> $env:AGENT_LLM="on"
+>> $env:GIGACHAT_TIMEOUT="30"
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> python -m uvicorn backend.agent.service:app --host 127.0.0.1 --port 8001 --log-level info
+←[32mINFO←[0m:     Started server process [←[36m53368←[0m]
+←[32mINFO←[0m:     Waiting for application startup.
+←[32mINFO←[0m:     Application startup complete.
+←[32mINFO←[0m:     Uvicorn running on ←[1mhttp://127.0.0.1:8001←[0m (Press CTRL+C to quit)
+←[32mINFO←[0m:     127.0.0.1:31221 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+Deserializing unregistered type backend.agent.schemas.ExplainCoverageRequest from checkpoint. This will be blocked in a future version. Set LANGGRAPH_STRICT_MSGPACK=true to block now, or add to allowed_msgpack_modules to allow explicitly: [('backend.agent.schemas', 'ExplainCoverageRequest')]
+←[32mINFO←[0m:     127.0.0.1:31343 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31358 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31402 - "←[1mGET / HTTP/1.1←[0m" ←[31m404 Not Found←[0m
+←[32mINFO←[0m:     127.0.0.1:31402 - "←[1mGET / HTTP/1.1←[0m" ←[31m404 Not Found←[0m
+←[32mINFO←[0m:     127.0.0.1:31402 - "←[1mGET / HTTP/1.1←[0m" ←[31m404 Not Found←[0m
+←[32mINFO←[0m:     127.0.0.1:31402 - "←[1mGET / HTTP/1.1←[0m" ←[31m404 Not Found←[0m
+←[32mINFO←[0m:     127.0.0.1:31402 - "←[1mGET / HTTP/1.1←[0m" ←[31m404 Not Found←[0m
+←[32mINFO←[0m:     127.0.0.1:31402 - "←[1mGET / HTTP/1.1←[0m" ←[31m404 Not Found←[0m
+←[32mINFO←[0m:     127.0.0.1:31402 - "←[1mGET / HTTP/1.1←[0m" ←[31m404 Not Found←[0m
+←[32mINFO←[0m:     127.0.0.1:31539 - "←[1mGET /health HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31641 - "←[1mPOST /v1/recommend-policy HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31641 - "←[1mPOST /v1/issue-policy HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31641 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31670 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31671 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:31641 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32027 - "←[1mPOST /v1/recommend-policy HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32027 - "←[1mPOST /v1/issue-policy HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32027 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32075 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32076 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32077 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32027 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32075 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32076 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     127.0.0.1:32027 - "←[1mPOST /v1/explain-coverage HTTP/1.1←[0m" ←[32m200 OK←[0m
+←[32mINFO←[0m:     Shutting down
+←[32mINFO←[0m:     Waiting for application shutdown.
+←[32mINFO←[0m:     Application shutdown complete.
+←[32mINFO←[0m:     Finished server process [←[36m53368←[0m]
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14> ^C
+(.venv) PS C:\Users\Екатерина\Desktop\ВУЗ\Хакатон_2\iische-issue-14>
