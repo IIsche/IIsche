@@ -109,7 +109,7 @@ def get_chat_model() -> BaseChatModel | None:
                 extra_body={"provider": {"sort": "price"}},
             )
         except Exception as exc:
-            logger.warning("?? ??????? ??????? Cloud.ru client: %s", exc)
+            logger.warning("failed to create Cloud.ru client: %s", exc)
             return None
 
     try:
