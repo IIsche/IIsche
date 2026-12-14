@@ -19,13 +19,37 @@ START
        │              ├→ explain_coverage  (retry, не больше 2 попыток LLM)
        │              └→ END
        ├→ issue_policy       выпуск полиса (tool calling) → END
+       ├→ value_narrative    ценность страховки (LLM+fallback) → END
+       ├→ policy_receipt     квитанция ценности полиса (LLM+fallback) → END
+       ├→ claim_assist       помощь по страховому случаю (LLM+ядро) → END
+       ├→ explain_denial     объяснение отказа (LLM+fallback) → END
        └→ error_handler      неизвестное намерение        → END
 ```
 
 Узлы и переходы описаны в `backend/agent/graph.py`, бизнес-логика — в
 `backend/agent/nodes/handlers.py`, планировщик — в `backend/agent/nodes/planner.py`,
 узел поиска — в `backend/agent/nodes/retrieval.py`, классификатор — в
-`backend/agent/router.py`, обвязка над GigaChat — в `backend/agent/llm.py`.
+`backend/agent/router.py`, обвязка над GigaChat — в `backend/agent/llm.py`,
+узел ценности страховки — в `backend/agent/nodes/value_narrative.py`
+(`POST /v1/value-narrative`).
+
+Узел `value_narrative` объясняет ценность страховки до покупки: суммы берутся
+из детерминированного `value_facts` (магазин считает их через
+`insurance_core.calculate_payout`), а LLM формулирует `headline`,
+`why_it_matters`, `scenarios` и `honest_exclusions`. Черновик проходит три
+проверки: `clause_id` существуют, `honest_exclusions` полны, а числа текста
+есть среди допустимых (`backend/agent/validators.py`). Как и в
+`explain_coverage`, до 2 попыток LLM, затем — детерминированный шаблон.
+
+Узел `policy_receipt` (`nodes/policy_receipt.py`) подтверждает ценность уже
+купленного полиса: суммы снова берутся из `value_facts`, LLM пишет `headline`,
+`thanks_line` и `covered_now`. Узел `claim_assist`
+(`nodes/claim_assist.py`) помогает описать случай: LLM только классифицирует
+свободное описание в `risk_code` (схема `ClaimExtraction`), а сумму и вердикт
+считает `insurance_core.calculate_payout`; неоднозначный случай возвращает
+уточняющий вопрос. Узел `explain_denial` (`nodes/explain_denial.py`) объясняет
+отказ простым языком и обязан сослаться на пункт отказа (`clause_id`);
+выдуманные пункты отсекаются `_validate_citations`, иначе — шаблон.
 
 ## Соответствие критериям агентности
 
@@ -177,6 +201,13 @@ ChromaDB не подключена намеренно: 14 правил ищут�
 - Не считает деньги: премия, франшиза и выплата считаются в
   `backend/insurance_core`, ответ LLM проходит валидацию схемой.
 - Не придумывает условия: единственный источник — правила из `coverage_rules`.
+- Не выдумывает суммы: в `value_narrative` и `policy_receipt` числа текста
+  сверяются с `value_facts` валидатором чисел (`backend/agent/validators.py`),
+  иначе — детерминированный шаблон. В `claim_assist` деньги вообще не проходят
+  через LLM: их считает `insurance_core.calculate_payout`.
+- Не считает суммы — валидатор чисел: любое крупное число или процент в тексте
+  LLM, которых нет среди допустимых (премия, страховая сумма, лимиты выплат),
+  считается галлюцинацией и ведёт в детерминированный фолбэк.
 - Не выпускает полис без `save_policy`: номер и запись в базе создаёт
   инструмент, а не текст модели.
 

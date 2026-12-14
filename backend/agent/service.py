@@ -86,6 +86,26 @@ async def issue_policy(request: Request) -> dict[str, Any]:
     return await _handle(request, endpoint="/v1/issue-policy")
 
 
+@app.post("/v1/value-narrative")
+async def value_narrative(request: Request) -> dict[str, Any]:
+    return await _handle(request, endpoint="/v1/value-narrative")
+
+
+@app.post("/v1/policy-receipt")
+async def policy_receipt(request: Request) -> dict[str, Any]:
+    return await _handle(request, endpoint="/v1/policy-receipt")
+
+
+@app.post("/v1/claim-assist")
+async def claim_assist(request: Request) -> dict[str, Any]:
+    return await _handle(request, endpoint="/v1/claim-assist")
+
+
+@app.post("/v1/explain-denial")
+async def explain_denial(request: Request) -> dict[str, Any]:
+    return await _handle(request, endpoint="/v1/explain-denial")
+
+
 @app.post("/check-coverage")
 async def check_coverage(request: Request) -> dict[str, Any]:
     """Упрощённая операция для демо: summary + clause_ids без вложенности.

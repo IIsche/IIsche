@@ -9,6 +9,10 @@
                                         │                              v
                                         │        reflection --(retry)--> explain_coverage
                                         ├──> issue_policy      --> END
+                                        ├──> value_narrative   --> END
+                                        ├──> policy_receipt    --> END
+                                        ├──> claim_assist      --> END
+                                        ├──> explain_denial    --> END
                                         └──> error_handler     --> END
 
 Краткосрочная память — ``MemorySaver``: состояние потока (thread_id)
@@ -24,6 +28,8 @@ from typing import Any
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
+from backend.agent.nodes.claim_assist import claim_assist
+from backend.agent.nodes.explain_denial import explain_denial
 from backend.agent.nodes.handlers import (
     error_handler,
     explain_coverage,
@@ -32,7 +38,9 @@ from backend.agent.nodes.handlers import (
     reflection,
 )
 from backend.agent.nodes.planner import planner
+from backend.agent.nodes.policy_receipt import policy_receipt
 from backend.agent.nodes.retrieval import retrieval_node
+from backend.agent.nodes.value_narrative import value_narrative
 from backend.agent.router import (
     route_after_intent,
     route_after_planner,
@@ -56,6 +64,10 @@ def build_agent_graph(checkpointer: Any | None = None) -> Any:
     builder.add_node("recommend_policy", recommend_policy)
     builder.add_node("explain_coverage", explain_coverage)
     builder.add_node("issue_policy", issue_policy)
+    builder.add_node("value_narrative", value_narrative)
+    builder.add_node("policy_receipt", policy_receipt)
+    builder.add_node("claim_assist", claim_assist)
+    builder.add_node("explain_denial", explain_denial)
     builder.add_node("reflection", reflection)
     builder.add_node("error_handler", error_handler)
 
@@ -68,6 +80,10 @@ def build_agent_graph(checkpointer: Any | None = None) -> Any:
             "recommend_policy": "recommend_policy",
             "planner": "planner",
             "issue_policy": "issue_policy",
+            "value_narrative": "value_narrative",
+            "policy_receipt": "policy_receipt",
+            "claim_assist": "claim_assist",
+            "explain_denial": "explain_denial",
             "error_handler": "error_handler",
         },
     )
@@ -84,6 +100,10 @@ def build_agent_graph(checkpointer: Any | None = None) -> Any:
 
     builder.add_edge("recommend_policy", END)
     builder.add_edge("issue_policy", END)
+    builder.add_edge("value_narrative", END)
+    builder.add_edge("policy_receipt", END)
+    builder.add_edge("claim_assist", END)
+    builder.add_edge("explain_denial", END)
     builder.add_edge("error_handler", END)
 
     builder.add_edge("retrieval", "explain_coverage")

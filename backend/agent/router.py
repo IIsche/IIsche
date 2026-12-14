@@ -42,7 +42,15 @@ _ROUTER_PROMPT = (
     "- explain_coverage — объяснение условий полиса простым языком "
     "(есть coverage_rules);\n"
     "- issue_policy — выпуск полиса по офферу "
-    "(есть operation_id, offer, insured_item).\n"
+    "(есть operation_id, offer, insured_item);\n"
+    "- value_narrative — объяснение ценности страховки до покупки "
+    "(есть value_facts).\n"
+    "- policy_receipt — подтверждение ценности полиса после покупки "
+    "(policy, value_facts).\n"
+    "- claim_assist — помощь по страховому случаю "
+    "(user_description, policy_context).\n"
+    "- explain_denial — объяснение отказа в выплате "
+    "(verdict, clause_id, claim).\n"
     "Опирайся только на поля запроса. Верни JSON с полем intent."
 )
 
@@ -50,6 +58,10 @@ _INTENT_HINTS = {
     "recommend_policy": "подбор продукта: items, available_insurance_products",
     "explain_coverage": "объяснение условий: coverage_rules, product",
     "issue_policy": "выпуск полиса: operation_id, offer, insured_item",
+    "value_narrative": "ценность страховки: value_facts, product, coverage_rules",
+    "policy_receipt": "квитанция ценности: policy, value_facts, coverage_rules",
+    "claim_assist": "помощь по случаю: user_description, policy_context",
+    "explain_denial": "объяснение отказа: verdict, clause_id, claim",
 }
 
 
@@ -63,9 +75,22 @@ def _detect_by_keywords(payload: dict[str, Any]) -> Intent | None:
             scores[Intent.RECOMMEND_POLICY] += 1
     if "coverage_rules" in keys:
         scores[Intent.EXPLAIN_COVERAGE] += 1
+    # value_facts присутствует и в explain-запросах как coverage_rules, поэтому
+    # его вес выше: наличие value_facts однозначно указывает на value_narrative.
+    if "value_facts" in keys:
+        scores[Intent.VALUE_NARRATIVE] += 2
     for key in ("operation_id", "offer", "insured_item"):
         if key in keys:
             scores[Intent.ISSUE_POLICY] += 1
+    # policy_receipt: квитанция ценности после покупки (policy + value_facts).
+    if "policy" in keys and "value_facts" in keys and "coverage_rules" in keys:
+        scores[Intent.POLICY_RECEIPT] += 3
+    # claim_assist: свободное описание случая (уникальное поле user_description).
+    if "user_description" in keys:
+        scores[Intent.CLAIM_ASSIST] += 2
+    # explain_denial: объяснение отказа (claim + verdict + clause_id).
+    if "clause_id" in keys and "verdict" in keys and "claim" in keys:
+        scores[Intent.EXPLAIN_DENIAL] += 2
 
     best = max(scores, key=lambda i: scores[i])
     return best if scores[best] >= 1 else None

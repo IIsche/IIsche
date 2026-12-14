@@ -13,9 +13,13 @@ from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
 from backend.agent.schemas import (
+    ClaimAssistRequest,
     ExplainCoverageRequest,
+    ExplainDenialRequest,
     IssuePolicyRequest,
+    PolicyReceiptRequest,
     RecommendPolicyRequest,
+    ValueNarrativeRequest,
 )
 
 
@@ -49,7 +53,16 @@ class AgentState(TypedDict, total=False):
     request_id: str | None
     intent: str | None
     routing_source: str | None
-    validated: RecommendPolicyRequest | ExplainCoverageRequest | IssuePolicyRequest | None
+    validated: (
+        RecommendPolicyRequest
+        | ExplainCoverageRequest
+        | IssuePolicyRequest
+        | ValueNarrativeRequest
+        | PolicyReceiptRequest
+        | ClaimAssistRequest
+        | ExplainDenialRequest
+        | None
+    )
     validation_error: dict[str, str] | None
     response: dict[str, Any] | None
     messages: Annotated[list[AnyMessage], add_messages]
