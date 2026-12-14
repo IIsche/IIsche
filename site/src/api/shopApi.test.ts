@@ -8,6 +8,7 @@ import {
   labelRisk,
   mapProduct,
   ShopApiError,
+  type CoverageDto,
 } from './shopApi';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -34,6 +35,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -48,6 +50,7 @@ describe('Shop API client', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/v1/products');
     expect(init?.method).toBeUndefined();
+    expect(init?.signal).toBeUndefined();
     expect(new Headers(init?.headers).get('Accept')).toBe('application/json');
   });
 
@@ -79,6 +82,7 @@ describe('Shop API client', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/v1/checkout');
     expect(init?.method).toBe('POST');
+    expect(init?.signal).toBeUndefined();
     expect(new Headers(init?.headers).get('Idempotency-Key')).toBe('checkout-key-123');
     expect(JSON.parse(String(init?.body))).toEqual(requestBody);
   });
@@ -88,16 +92,31 @@ describe('Shop API client', () => {
       code: 'AGENT_UNAVAILABLE',
       message: 'Agent is not available',
       details: { request_id: 'request-42' },
-    }, 503));
+    }, 502));
 
     const error = await getProducts().catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(ShopApiError);
     if (!(error instanceof ShopApiError)) throw error;
-    expect(error.status).toBe(503);
+    expect(error.status).toBe(502);
     expect(error.code).toBe('AGENT_UNAVAILABLE');
     expect(error.details).toEqual({ request_id: 'request-42' });
     expect(getApiErrorMessage(error)).toBe('ИИ-агент временно недоступен. Попробуйте ещё раз чуть позже.');
+  });
+
+  it.each([
+    [408, 'AGENT_TIMEOUT', 'ИИ-агент не успел подготовить объяснение условий. Попробуйте ещё раз.'],
+    [422, 'INVALID_RESPONSE_SCHEMA', 'Не удалось проверить ответ ИИ-агента. Попробуйте запросить объяснение ещё раз.'],
+  ] as const)('shows a useful message for %s %s', async (status, code, expectedMessage) => {
+    fetchMock.mockResolvedValue(jsonResponse({ code, message: 'Backend diagnostic' }, status));
+
+    const error = await getProductCoverage('phone-1').catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(ShopApiError);
+    if (!(error instanceof ShopApiError)) throw error;
+    expect(error.status).toBe(status);
+    expect(error.code).toBe(code);
+    expect(getApiErrorMessage(error)).toBe(expectedMessage);
   });
 
   it('converts rejected fetch calls into a network error without a backend', async () => {
@@ -134,12 +153,60 @@ describe('Shop API client', () => {
     expect(error.code).toBe('INVALID_RESPONSE');
   });
 
-  it('encodes product IDs for coverage requests', async () => {
-    const coverage = { insurance_product_id: 'cover-1' };
+  it('loads the coverage DTO including agent summary and clauses from the GET endpoint', async () => {
+    const coverage: CoverageDto = {
+      insurance_product_id: 'cover-1',
+      insurance_product_name: 'Защита смартфона',
+      coverage_amount: 50000,
+      coverage_period_days: 365,
+      terms_version: 'v1.2',
+      summary: ['Базовое описание защиты.'],
+      agent_summary: ['Покрывается случайное повреждение устройства.'],
+      agent_clause_ids: ['A.1'],
+      clauses: [{
+        clause_id: 'A.1',
+        type: 'coverage',
+        citation: 'п. 1.1',
+        text: 'Защита действует при случайном повреждении.',
+      }],
+    };
     fetchMock.mockResolvedValue(jsonResponse(coverage));
 
     await expect(getProductCoverage('phone/one')).resolves.toEqual(coverage);
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/products/phone%2Fone/coverage');
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/products/phone%2Fone/coverage');
+    expect(init?.method).toBeUndefined();
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('aborts only coverage requests after the 3-second client timeout', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation((_input, init) => {
+      const signal = init?.signal;
+      if (!signal) return Promise.reject(new Error('Coverage request should have a timeout signal'));
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      });
+    });
+
+    const pendingRequest = getProductCoverage('phone-1');
+    const errorPromise = pendingRequest.catch((error: unknown) => error);
+    const signal = fetchMock.mock.calls[0][1]?.signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    if (!signal) throw new Error('Expected the coverage request to provide an abort signal');
+
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(signal.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    const error = await errorPromise;
+
+    expect(signal.aborted).toBe(true);
+    expect(error).toBeInstanceOf(ShopApiError);
+    if (!(error instanceof ShopApiError)) throw error;
+    expect(error.code).toBe('CLIENT_TIMEOUT');
+    expect(getApiErrorMessage(error)).toBe('Не удалось загрузить условия страхования за 3 секунды. Попробуйте ещё раз.');
   });
 });
 

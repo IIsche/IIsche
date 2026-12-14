@@ -1,6 +1,8 @@
 import type { Product, ProductCategory } from '@/types';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
+const COVERAGE_REQUEST_TIMEOUT_MS = 3_000;
+const COVERAGE_TIMEOUT_MESSAGE = 'Не удалось загрузить условия страхования за 3 секунды. Попробуйте ещё раз.';
 
 interface ErrorBody {
   code?: string;
@@ -176,19 +178,33 @@ export interface DemoClaimRequestDto {
   description?: string;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
+  const timeoutController = timeoutMs === undefined ? undefined : new AbortController();
+  const timeoutId = timeoutController
+    ? setTimeout(() => timeoutController.abort(), timeoutMs)
+    : undefined;
   let response: Response;
+  let raw: string;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      ...(timeoutController ? { signal: timeoutController.signal } : {}),
+    });
+    raw = await response.text();
   } catch {
+    if (timeoutController?.signal.aborted) {
+      throw new ShopApiError(COVERAGE_TIMEOUT_MESSAGE, 0, 'CLIENT_TIMEOUT');
+    }
     throw new ShopApiError('Не удалось подключиться к магазину. Проверьте, что API запущен.', 0, 'NETWORK_ERROR');
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 
-  const raw = await response.text();
   let payload: unknown;
   if (raw) {
     try {
@@ -250,7 +266,7 @@ export async function deleteCartItem(cartId: string, itemId: string): Promise<Ca
 }
 
 export function getProductCoverage(productId: string): Promise<CoverageDto> {
-  return request(`/products/${encodeURIComponent(productId)}/coverage`);
+  return request(`/products/${encodeURIComponent(productId)}/coverage`, {}, COVERAGE_REQUEST_TIMEOUT_MS);
 }
 
 export function createInsuranceOffer(cartId: string): Promise<InsuranceOfferResponseDto> {
@@ -349,6 +365,12 @@ export function getApiErrorMessage(error: unknown): string {
   switch (error.code) {
     case 'AGENT_UNAVAILABLE':
       return 'ИИ-агент временно недоступен. Попробуйте ещё раз чуть позже.';
+    case 'AGENT_TIMEOUT':
+      return 'ИИ-агент не успел подготовить объяснение условий. Попробуйте ещё раз.';
+    case 'INVALID_RESPONSE_SCHEMA':
+      return 'Не удалось проверить ответ ИИ-агента. Попробуйте запросить объяснение ещё раз.';
+    case 'CLIENT_TIMEOUT':
+      return COVERAGE_TIMEOUT_MESSAGE;
     case 'POLICY_ISSUANCE_FAILED':
       return 'Заказ сохранён, но выпустить полис не удалось.';
     case 'OFFER_OUTDATED':
