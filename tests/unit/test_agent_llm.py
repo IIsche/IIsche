@@ -8,6 +8,8 @@ invoke). Так проверяется логика агента, а не дос
 from __future__ import annotations
 
 import json
+import sys
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
@@ -201,6 +203,30 @@ def test_llm_can_be_forced_off_with_env(monkeypatch):
     monkeypatch.setenv("GIGACHAT_CREDENTIALS", "test-credentials")
     monkeypatch.setenv("AGENT_LLM", "off")
     assert llm_module.llm_enabled() is False
+
+
+def test_cloud_ru_unavailable_falls_back_to_deterministic(monkeypatch, agent_db):
+    """Ошибка Cloud.ru не должна ронять граф или возвращать ошибку клиенту."""
+    monkeypatch.setenv("CLOUD_RU_API_KEY", "invalid-key")
+    monkeypatch.setenv("AGENT_LLM", "on")
+    monkeypatch.delenv("GIGACHAT_CREDENTIALS", raising=False)
+    monkeypatch.delenv("GIGACHAT_ACCESS_TOKEN", raising=False)
+
+    model = _ScriptedModel(structured=[RuntimeError("Cloud.ru unavailable")])
+    monkeypatch.setitem(
+        sys.modules,
+        "langchain_openai",
+        SimpleNamespace(ChatOpenAI=lambda **kwargs: model),
+    )
+
+    result = _run(EXPLAIN, "/v1/explain-coverage")
+    assert "error" not in result["response"]
+    assert result["llm_used"] is False
+    assert set(result["response"]["explanation"]["clause_ids"]) == {
+        "COVERAGE-1",
+        "EXCLUSION-7",
+    }
+    assert result["response"]["explanation"]["summary"]
 
 
 # ---------------------------------------------------------------------------

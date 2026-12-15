@@ -63,6 +63,50 @@ export GIGACHAT_CREDENTIALS=<key>
 export GIGACHAT_SCOPE=GIGACHAT_API_PERS
 ```
 
+## Требования к Python
+
+Используйте Python 3.11 или 3.12. Python 3.14+ может быть несовместим с
+бинарными пакетами зависимостей проекта.
+
+## Запуск трёх компонентов
+
+### Windows PowerShell
+
+Готовые скрипты находятся в `docs/reports/backend1-2026-12-14/scripts/`:
+`setup.ps1` устанавливает зависимости, а `run-agent.ps1`, `run-shop.ps1` и
+`run-frontend.ps1` запускают Agent API, Shop API и frontend в отдельных
+терминалах. Скрипт агента запрашивает ключ интерактивно и не сохраняет его
+в файл.
+
+### Linux/macOS
+
+Выполняйте команды из корня репозитория в трёх терминалах после установки
+зависимостей. Ключ передаётся только через окружение текущей оболочки.
+
+```bash
+# Terminal 1: Agent API, порт 8001
+export CLOUD_RU_API_KEY=<key>
+python -m uvicorn backend.agent.service:app --host 127.0.0.1 --port 8001
+
+# Terminal 2: Shop API, порт 8000
+export AGENT_BASE_URL=http://127.0.0.1:8001
+export AGENT_TIMEOUT_SECONDS=30
+python -m uvicorn backend.shop.main:create_app --factory --host 127.0.0.1 --port 8000
+
+# Terminal 3: Frontend, порт 5173
+cd site
+npm run dev
+```
+
+## Таймауты
+
+Frontend ожидает ответа coverage до 35 секунд (было 3 секунды). Причина:
+реальный LLM Cloud.ru/GigaChat отвечает дольше детерминированного fallback.
+
+По умолчанию `AGENT_TIMEOUT_SECONDS=2.5`; демонстрационный `run-shop.ps1`
+и приведённая выше команда задают `AGENT_TIMEOUT_SECONDS=30`. Поэтому frontend
+ждёт дольше backend и не обрывает запрос раньше серверного таймаута.
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |

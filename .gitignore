@@ -325,3 +325,6 @@ $RECYCLE.BIN/
 # data/ — рабочие БД агента; коммитим только справочник правил
 data/*
 !data/coverage_rules.json
+
+# Локальные логи и другие evidence могут содержать секреты и персональные данные
+docs/reports/*/evidence/
