@@ -1,4 +1,4 @@
-# Отчёт VDS-деплой IIsche — 2026-12-15
+﻿# Отчёт VDS-деплой IIsche — 2026-12-15
 
 Исполнитель: OpenClaw-агент (Kimi K2) по запросу команды.
 Контур: VDS `138.16.175.135` (v3331656.hosted-by-vdsina.ru), root, Ubuntu 22.04.5 LTS, 4 CPU / 7.8 GiB RAM / 148 GB disk.
@@ -12,7 +12,7 @@
 |---|---|---|
 | Shop API (FastAPI) | `http://138.16.175.135:8000` | active, health 200 |
 | Agent API (LLM-агент) | `http://127.0.0.1:8001` (только localhost) | active, health 200 |
-| Frontend (Vite dev, прокси `/api/v1` → Shop API) | `http://138.16.175.135:5173` | active, HTTP 200 |
+| Frontend (Vite dev, прокси `/api/v1` → Shop API) | `http://138.16.175.135` (порт 80) | active, HTTP 200 |
 
 Сквозной сценарий подтверждён извне (не только с localhost VDS):
 каталог → корзина → оффер → checkout → полис `POL-2026-000001` (status `issued`) →
@@ -25,7 +25,7 @@ HTTP 200 и прежний `order_id`.
 
 - Ubuntu 22.04.5 LTS (systemd 249); Python 3.12.16 (deadsnakes); Node v22.24.0 (NodeSource); git 2.34.1.
 - Python 3.14+ не использовался (несовместимость бинарных зависимостей, см. PR #37).
-- Firewall: публично открыты только `8000/tcp` (Shop API) и `5173/tcp` (frontend); `8001` слушает `127.0.0.1`.
+- Firewall: публично открыты только `8000/tcp` (Shop API) и `80/tcp` (frontend); `8001` слушает `127.0.0.1`.
 
 ## 3. Установка и запуск
 
@@ -38,7 +38,7 @@ HTTP 200 и прежний `order_id`.
 5. systemd-юниты (`systemctl enable --now`):
    - `iische-agent.service` — `uvicorn backend.agent.service:app --host 127.0.0.1 --port 8001`, `EnvironmentFile=/etc/iische/agent.env` (права `600`);
    - `iische-shop.service` — `uvicorn backend.shop.main:create_app --factory --host 0.0.0.0 --port 8000`, `AGENT_BASE_URL=http://127.0.0.1:8001`, `AGENT_TIMEOUT_SECONDS=30`;
-   - `iische-frontend.service` — `npm run dev -- --host 0.0.0.0 --port 5173` в `site/`, прокси `/api/v1` → `http://127.0.0.1:8000`.
+   - `iische-frontend.service` — `npm run dev -- --host 0.0.0.0 --port 80` в `site/`, прокси `/api/v1` → `http://127.0.0.1:8000`.
 6. Smoke-check: health обоих API + `HTTP 200` фронта.
 
 Результат прогона: `DEPLOY OK`, все три сервиса `active`.
@@ -80,10 +80,10 @@ HTTP 200 и прежний `order_id`.
 ```bash
 systemctl status iische-agent iische-shop iische-frontend
 journalctl -u iische-shop -f
-bash /root/iische-smoke.sh http://127.0.0.1:8000 http://127.0.0.1:8001 http://127.0.0.1:5173 /root/iische-evidence
+bash /root/iische-smoke.sh http://127.0.0.1:8000 http://127.0.0.1:8001 http://127.0.0.1:80 /root/iische-evidence
 ```
 
-Публичные адреса: фронт `http://138.16.175.135:5173`, API `http://138.16.175.135:8000` (Swagger `/docs`).
+Публичные адреса: фронт `http://138.16.175.135`, API `http://138.16.175.135:8000` (Swagger `/docs`).
 
 ## 7. Замечания по безопасности
 
