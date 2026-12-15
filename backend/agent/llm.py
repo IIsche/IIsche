@@ -70,6 +70,8 @@ def llm_enabled() -> bool:
     raw = os.environ.get("AGENT_LLM", "").strip().lower()
     if raw in _DISABLED:
         return False
+    if os.environ.get("CLOUD_RU_API_KEY"):
+        return raw not in _DISABLED
     has_credentials = bool(
         os.environ.get("GIGACHAT_CREDENTIALS")
         or os.environ.get("GIGACHAT_ACCESS_TOKEN")
@@ -87,6 +89,29 @@ def get_chat_model() -> BaseChatModel | None:
     """
     if not llm_enabled():
         return None
+
+    if os.environ.get("CLOUD_RU_API_KEY"):
+        try:
+            from langchain_openai import ChatOpenAI
+
+            return ChatOpenAI(
+                model=os.environ.get(
+                    "CLOUD_RU_MODEL", "GigaChat/GigaChat-4-37B-A3"
+                ),
+                api_key=os.environ["CLOUD_RU_API_KEY"],
+                base_url=os.environ.get(
+                    "CLOUD_RU_BASE_URL",
+                    "https://foundation-models.api.cloud.ru/v1",
+                ),
+                temperature=_env_float("GIGACHAT_TEMPERATURE", 0.0),
+                timeout=_env_float("GIGACHAT_TIMEOUT", 30.0),
+                max_retries=int(_env_float("GIGACHAT_MAX_RETRIES", 1)),
+                extra_body={"provider": {"sort": "price"}},
+            )
+        except Exception as exc:
+            logger.warning("failed to create Cloud.ru client: %s", exc)
+            return None
+
     try:
         from langchain_gigachat.chat_models import GigaChat
     except ImportError:
