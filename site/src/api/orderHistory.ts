@@ -74,6 +74,17 @@ export function saveDemoClaim(
   writeOrderHistory(history);
 }
 
+export function replaceSavedClaim(policyId: string, claimId: string, uiClaim: Claim): void {
+  const history = readOrderHistory();
+  const entry = history.find((row) => row.policyId === policyId);
+  if (!entry) return;
+
+  const savedClaim = entry.claims.find((item) => item.response.claim_id === claimId || item.response.claim.id === claimId);
+  if (!savedClaim) return;
+  savedClaim.uiClaim = uiClaim;
+  writeOrderHistory(history);
+}
+
 export async function refreshOrderHistory(): Promise<StoredCheckout[]> {
   const history = readOrderHistory();
   const refreshed = await Promise.all(history.map(async (entry) => {

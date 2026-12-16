@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addCartItem,
+  appealClaim,
   checkout,
+  createClaimAssist,
+  createInsuranceOffer,
   getApiErrorMessage,
+  getClaim,
+  getExplainDenial,
+  getPolicyReceipt,
   getProductCoverage,
   getProducts,
+  getValueNarrative,
   labelRisk,
   mapProduct,
   ShopApiError,
@@ -207,6 +214,119 @@ describe('Shop API client', () => {
     if (!(error instanceof ShopApiError)) throw error;
     expect(error.code).toBe('CLIENT_TIMEOUT');
     expect(getApiErrorMessage(error)).toBe('Не удалось загрузить условия страхования за 3 секунды. Попробуйте ещё раз.');
+  });
+
+  it('caches Value Narrative by cart and invalidates it after cart changes and an offer', async () => {
+    const narrative = (headline: string) => ({
+      narrative: {
+        headline,
+        why_it_matters: [],
+        scenarios: [],
+        honest_exclusions: [],
+        premium_rub: 1_200,
+        coverage_amount_rub: 50_000,
+      },
+    });
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(narrative('До оффера')))
+      .mockResolvedValueOnce(jsonResponse({ cart: { id: 'cart-narrative' } }))
+      .mockResolvedValueOnce(jsonResponse(narrative('После изменения корзины')))
+      .mockResolvedValueOnce(jsonResponse({ offer: { id: 'offer-1' }, cart_total_with_insurance: 1_200 }))
+      .mockResolvedValueOnce(jsonResponse(narrative('После оффера')));
+
+    await expect(getValueNarrative('cart-narrative')).resolves.toMatchObject({ narrative: { headline: 'До оффера' } });
+    await getValueNarrative('cart-narrative');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/carts/cart-narrative/value-narrative');
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('POST');
+    expect(fetchMock.mock.calls[0][1]?.body).toBeUndefined();
+
+    await addCartItem('cart-narrative', 'phone-1');
+    await expect(getValueNarrative('cart-narrative')).resolves.toMatchObject({
+      narrative: { headline: 'После изменения корзины' },
+    });
+    await createInsuranceOffer('cart-narrative');
+    await expect(getValueNarrative('cart-narrative')).resolves.toMatchObject({ narrative: { headline: 'После оффера' } });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('caches Policy Receipt responses regardless of whether Shop used its fallback', async () => {
+    const response = {
+      receipt: {
+        headline: 'Полис активен',
+        thanks_line: 'Спасибо за покупку',
+        covered_now: [],
+        how_to_claim: [],
+        important_deadline: 'Полис действует до 2027-01-01',
+      },
+      source: 'fallback',
+      fallback: true,
+    };
+    fetchMock.mockResolvedValue(jsonResponse(response));
+
+    await expect(getPolicyReceipt('policy-receipt-cache')).resolves.toEqual(response);
+    await expect(getPolicyReceipt('policy-receipt-cache')).resolves.toEqual(response);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/policies/policy-receipt-cache/receipt');
+    expect(fetchMock.mock.calls[0][1]?.method).toBeUndefined();
+  });
+
+  it('sends Claim Assist data as strings and does not cache user-entered requests', async () => {
+    const body = {
+      policy_id: 'policy-assist',
+      user_description: 'украли телефон',
+      occurred_at: '2026-06-01T12:00:00+05:00',
+      damage_amount: '10000.50',
+      risk_code_hint: null,
+    };
+    fetchMock.mockResolvedValue(jsonResponse({ assist: { risk_code: null, verdict: null, message: 'Уточните' } }));
+
+    await createClaimAssist(body);
+    await createClaimAssist(body);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/claim-assist');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+  });
+
+  it('invalidates cached claims and denial explanations after an appeal', async () => {
+    const explanation = { explanation: { summary: [], what_could_change: [], possible_appeal: true } };
+    const oldClaim = { claim: { id: 'claim-appeal-cache', policy_id: 'policy-1', risk_code: 'THEFT_STREET', verdict: 'denial' } };
+    const newClaim = { claim: { id: 'claim-appeal-cache', policy_id: 'policy-1', risk_code: 'THEFT_HOME', verdict: 'payout', amount_rub: 7_500 } };
+    const body = { risk_code: 'THEFT_HOME', damage_amount: '10000', occurred_at: '2026-06-01T12:00:00+05:00' };
+    const result = {
+      claim_id: 'claim-appeal-cache',
+      old_verdict: 'denial',
+      new_verdict: 'payout',
+      old_amount_rub: 0,
+      new_amount_rub: 7_500,
+      clause_id: 'COVERAGE-4',
+      citation: 'П. 2.4',
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(explanation))
+      .mockResolvedValueOnce(jsonResponse(oldClaim))
+      .mockResolvedValueOnce(jsonResponse(result))
+      .mockResolvedValueOnce(jsonResponse(newClaim))
+      .mockResolvedValueOnce(jsonResponse(explanation));
+
+    await getExplainDenial('claim-appeal-cache');
+    await getExplainDenial('claim-appeal-cache');
+    await getClaim('claim-appeal-cache');
+    await appealClaim('claim-appeal-cache', body);
+    await expect(getClaim('claim-appeal-cache')).resolves.toMatchObject({ risk_code: 'THEFT_HOME' });
+    await getExplainDenial('claim-appeal-cache');
+
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/claims/claim-appeal-cache/explain');
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('POST');
+    expect(fetchMock.mock.calls[0][1]?.body).toBeUndefined();
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/v1/claims/claim-appeal-cache/appeal');
+    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual(body);
+    expect(fetchMock.mock.calls[3][0]).toBe('/api/v1/claims/claim-appeal-cache');
+    expect(fetchMock.mock.calls[4][0]).toBe('/api/v1/claims/claim-appeal-cache/explain');
   });
 });
 
