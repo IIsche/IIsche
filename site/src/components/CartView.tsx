@@ -34,15 +34,15 @@ interface CreatedPolicy {
   premium: number;
 }
 
-// crypto.randomUUID доступен только в secure-контексте (HTTPS/localhost).
-// Сайт открывается по http://<IP>, поэтому нужен запасной генератор UUID v4.
+// crypto.randomUUID is only available in secure contexts; keep checkout working over http://<IP>.
 function uuidV4(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const randomNibble = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? randomNibble : (randomNibble & 0x3) | 0x8;
+    return value.toString(16);
   });
 }
 
@@ -104,7 +104,7 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     void getValueNarrative(filledCart.id)
       .then(({ narrative }) => setOfferedNarrativeState({ itemsKey, narrative }))
       .catch(() => undefined);
-    const idempotencyKey = `lispolis-${crypto.randomUUID()}`;
+    const idempotencyKey = `lispolis-${uuidV4()}`;
 
     try {
       const result = await checkout({

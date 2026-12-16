@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Claim, Policy } from '@/types';
-import type { AppealResponseDto, DemoClaimResponseDto, ExplainDenialResponseDto, OrderDto, PolicyDto } from '@/api/shopApi';
+import { ShopApiError, type AppealResponseDto, type DemoClaimResponseDto, type ExplainDenialResponseDto, type OrderDto, type PolicyDto } from '@/api/shopApi';
 import { ORDER_HISTORY_KEY, saveCheckout, saveDemoClaim } from '@/api/orderHistory';
 import { ClaimAssistSection, ClaimFeaturePanel } from './ClaimFeatures';
 
@@ -228,6 +228,25 @@ describe('Claim Assist form', () => {
       occurredAt: '2026-06-01T12:00:00+05:00',
     });
   });
+
+  it('shows API error details when Claim Assist fails', async () => {
+    mocks.createClaimAssist.mockRejectedValue(new ShopApiError(
+      'Некорректные данные',
+      422,
+      'VALIDATION_ERROR',
+      { agent_error: 'Неизвестный risk_code: FALL' },
+    ));
+
+    render(<ClaimAssistSection policy={POLICY} orderId={ORDER_DTO.id} onClaimCreated={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Что произошло?'), { target: { value: 'телефон упал' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить случай' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Некорректные данные (Неизвестный risk_code: FALL)');
+    expect(mocks.push).toHaveBeenCalledWith(
+      'Не удалось проверить случай',
+      'Некорректные данные (Неизвестный risk_code: FALL)',
+    );
+  });
 });
 
 describe('Explain Denial and Appeal', () => {
@@ -272,6 +291,28 @@ describe('Explain Denial and Appeal', () => {
     }));
     expect(screen.getByText(/П\. 2\.4/)).toBeInTheDocument();
     expect(screen.getByText('7 500 ₽')).toBeInTheDocument();
+  });
+
+  it('shows API validation details when Appeal fails', async () => {
+    mocks.getExplainDenial.mockResolvedValue(EXPLANATION);
+    mocks.appealClaim.mockRejectedValue(new ShopApiError(
+      'Не удалось пересчитать заявление',
+      422,
+      'VALIDATION_ERROR',
+      { agent_error: 'Неизвестный risk_code: FALL' },
+    ));
+
+    render(<ClaimFeaturePanel claim={DENIAL_CLAIM} productPrice={POLICY.productPrice} onUpdated={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Оспорить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Пересчитать решение' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось пересчитать заявление (Неизвестный risk_code: FALL)',
+    );
+    expect(mocks.push).toHaveBeenCalledWith(
+      'Не удалось пересчитать заявление',
+      'Не удалось пересчитать заявление (Неизвестный risk_code: FALL)',
+    );
   });
 
   it('shows a neutral result when an appeal leaves the denial unchanged and hides unavailable appeals', async () => {

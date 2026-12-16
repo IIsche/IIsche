@@ -152,6 +152,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe('CartView', () => {
@@ -227,6 +228,26 @@ describe('CartView', () => {
       expect.any(String),
     );
     expect(saveCheckout).toHaveBeenCalledWith(ORDER, POLICY);
+  });
+
+  it('generates a UUID v4 idempotency key when crypto.randomUUID is unavailable', async () => {
+    vi.stubGlobal('crypto', { randomUUID: undefined });
+    vi.mocked(createCart).mockResolvedValue(API_CART);
+    vi.mocked(addCartItem).mockResolvedValue(API_CART);
+    vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
+    vi.mocked(checkout).mockResolvedValue({ order: ORDER, policy: POLICY });
+    vi.mocked(getPolicy).mockResolvedValue(POLICY);
+    const { onGoPolicies } = setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'maria@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    await waitFor(() => expect(onGoPolicies).toHaveBeenCalledOnce());
+    expect(checkout).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: { name: 'Мария Иванова', contact: 'maria@example.com' } }),
+      expect.stringMatching(/^lispolis-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+    );
   });
 
   it('does not report a successful checkout when the Shop API is unavailable', async () => {

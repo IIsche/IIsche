@@ -618,8 +618,12 @@ export function getApiErrorMessage(error: unknown): string {
     case 'CART_IS_EMPTY':
       return 'Добавьте товар в корзину, чтобы увидеть условия защиты.';
     case 'VALIDATION_ERROR':
-    case 'HTTP_422':
-      return 'Проверьте введённые данные и статус полиса.';
+    case 'HTTP_422': {
+      const agentError = error.details?.agent_error;
+      return typeof agentError === 'string'
+        ? `${error.message} (${agentError})`
+        : 'Проверьте введённые данные и статус полиса.';
+    }
     case 'HTTP_404':
       return 'Запрошенные данные не найдены. Обновите страницу и попробуйте ещё раз.';
     case 'HTTP_409':

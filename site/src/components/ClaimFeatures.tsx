@@ -61,6 +61,7 @@ const BREAKDOWN_LABELS: Record<string, string> = {
   coverage: 'Покрытие',
 };
 
+// TODO: use the API's shared verdict enum instead of treating unknown values as denials.
 function normalizeVerdict(verdict: string): 'Выплата' | 'Отказ' {
   return ['payout', 'paid', 'approved', 'accepted', 'выплата', 'оплата'].includes(verdict.toLowerCase())
     ? 'Выплата'
@@ -73,6 +74,7 @@ function displayBreakdownValue(value: string): string {
   return Number.isFinite(amount) ? formatMoney(Math.round(amount)) : value;
 }
 
+// TODO: consume structured risk-code suggestions from the API instead of parsing explanation text.
 function suggestedRiskCode(explanation: ExplainDenialDto, currentCode: string): string {
   for (const item of explanation.what_could_change) {
     const match = /\b([A-Z][A-Z_]{2,})\b/.exec(item);

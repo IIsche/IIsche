@@ -126,6 +126,19 @@ describe('Shop API client', () => {
     expect(getApiErrorMessage(error)).toBe(expectedMessage);
   });
 
+  it('preserves validation details from the agent and uses a generic fallback without them', () => {
+    const withAgentDetail = new ShopApiError(
+      'Некорректные данные',
+      422,
+      'VALIDATION_ERROR',
+      { agent_error: 'Неизвестный risk_code: FALL' },
+    );
+    const withoutAgentDetail = new ShopApiError('Validation failed', 422, 'HTTP_422');
+
+    expect(getApiErrorMessage(withAgentDetail)).toBe('Некорректные данные (Неизвестный risk_code: FALL)');
+    expect(getApiErrorMessage(withoutAgentDetail)).toBe('Проверьте введённые данные и статус полиса.');
+  });
+
   it('converts rejected fetch calls into a network error without a backend', async () => {
     fetchMock.mockRejectedValue(new TypeError('connect ECONNREFUSED'));
 
