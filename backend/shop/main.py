@@ -30,6 +30,8 @@ from .errors import install_error_handlers, policy_not_found, validation_error
 from .schemas import (
     AddCartItemRequest,
     CheckoutRequest,
+    ClaimAppealRequest,
+    ClaimAssistRequest,
     CoverageCheckRequest,
     DemoClaimRequest,
     PatchCartItemRequest,
@@ -37,8 +39,10 @@ from .schemas import (
 from .seed import seed
 from .services import cart as cart_service
 from .services import catalog as catalog_service
+from .services import claim_coaching
 from .services import insurance as insurance_service
 from .services import orders as orders_service
+from .services import value_narrative as value_narrative_service
 from .services.claims_integration import ensure_policy_registered
 
 
@@ -191,6 +195,17 @@ def create_app(
             "cart_total_with_insurance": total_with_insurance,
         }
 
+    # ---------- 10a. ценность страховки (Value Narrative) ----------
+    @app.post("/api/v1/carts/{cart_id}/value-narrative", tags=["insurance"])
+    def cart_value_narrative(
+        cart_id: str,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        return value_narrative_service.value_narrative(
+            session, app.state.settings, agent, cart_id
+        )
+
     # ---------- 11. checkout ----------
     @app.post("/api/v1/checkout", tags=["orders"])
     def checkout(
@@ -222,6 +237,17 @@ def create_app(
     def get_policy(policy_id: str, session=Depends(get_session)):
         policy = orders_service.get_policy(session, policy_id)
         return {"policy": orders_service.policy_to_dict(policy)}
+
+    # ---------- 13a. квитанция ценности полиса (Policy Receipt) ----------
+    @app.get("/api/v1/policies/{policy_id}/receipt", tags=["insurance"])
+    def get_policy_receipt(
+        policy_id: str,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        return value_narrative_service.policy_receipt(
+            session, app.state.settings, agent, policy_id
+        )
 
     # ---------- 14. упрощённая демонстрация страхового события ----------
     @app.post("/api/v1/demo/claim", status_code=201, tags=["demo", "claims"])
@@ -267,5 +293,39 @@ def create_app(
             "citation": claim.citation,
             "claim": claim_data,
         }
+
+    # ---------- 15. Claim Coaching: помощь описать случай ----------
+    @app.post("/api/v1/claim-assist", tags=["claims"])
+    def post_claim_assist(
+        body: ClaimAssistRequest,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        return claim_coaching.claim_assist(
+            session, app.state.settings, agent, body
+        )
+
+    # ---------- 16. Claim Coaching: объяснение отказа ----------
+    @app.post("/api/v1/claims/{claim_id}/explain", tags=["claims"])
+    def post_claim_explain(
+        claim_id: str,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        return claim_coaching.explain_denial(
+            session, app.state.settings, agent, claim_id
+        )
+
+    # ---------- 17. Claim Coaching: оспаривание отказа ----------
+    @app.post("/api/v1/claims/{claim_id}/appeal", tags=["claims"])
+    def post_claim_appeal(
+        claim_id: str,
+        body: ClaimAppealRequest,
+        session=Depends(get_session),
+        agent=Depends(get_agent),
+    ):
+        return claim_coaching.appeal(
+            session, app.state.settings, agent, claim_id, body
+        )
 
     return app

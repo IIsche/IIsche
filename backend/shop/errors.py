@@ -54,6 +54,10 @@ def offer_not_found() -> ApiError:
     return ApiError(404, "OFFER_NOT_FOUND", "Страховое предложение не найдено")
 
 
+def claim_not_found() -> ApiError:
+    return ApiError(404, "CLAIM_NOT_FOUND", "Заявление не найдено")
+
+
 def cart_is_empty() -> ApiError:
     return ApiError(422, "CART_IS_EMPTY", "Корзина пуста")
 

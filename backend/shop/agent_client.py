@@ -84,7 +84,12 @@ class AgentClient:
                 "/v1/explain-coverage": self._stub_core.explain_coverage,
                 "/v1/issue-policy": self._stub_core.issue_policy,
                 "/check-coverage": self._stub_core.check_coverage,
-            }[path]
+            }.get(path)
+            if handler is None:
+                # Заглушка не реализует операцию — это недоступность, а не 500.
+                raise AgentUnavailable(
+                    f"agent {operation}: заглушка не поддерживает {path}"
+                )
             data = handler(payload)
         else:
             try:
@@ -143,6 +148,44 @@ class AgentClient:
                 "agent issue-policy: нарушена схема ответа (operation_id)"
             )
         return result
+
+    # --- Операция 4: ценность страховки (value narrative) ---
+    def value_narrative(self, payload: dict) -> dict:
+        data = self._post("value-narrative", "/v1/value-narrative", payload)
+        narrative = data.get("narrative")
+        if not isinstance(narrative, dict) or not narrative.get("headline"):
+            raise AgentInvalidResponse(
+                "agent value-narrative: нарушена схема ответа"
+            )
+        return narrative
+
+    # --- Операция 5: квитанция ценности полиса (policy receipt) ---
+    def policy_receipt(self, payload: dict) -> dict:
+        data = self._post("policy-receipt", "/v1/policy-receipt", payload)
+        receipt = data.get("receipt")
+        if not isinstance(receipt, dict) or not receipt.get("headline"):
+            raise AgentInvalidResponse(
+                "agent policy-receipt: нарушена схема ответа"
+            )
+        return receipt
+
+    # --- Операция 6: помощь по страховому случаю (claim assist) ---
+    def claim_assist(self, payload: dict) -> dict:
+        data = self._post("claim-assist", "/v1/claim-assist", payload)
+        assist = data.get("assist")
+        if not isinstance(assist, dict):
+            raise AgentInvalidResponse("agent claim-assist: нарушена схема ответа")
+        return assist
+
+    # --- Операция 7: объяснение отказа в выплате (explain denial) ---
+    def explain_denial(self, payload: dict) -> dict:
+        data = self._post("explain-denial", "/v1/explain-denial", payload)
+        explanation = data.get("explanation")
+        if not isinstance(explanation, dict) or not explanation.get("summary"):
+            raise AgentInvalidResponse(
+                "agent explain-denial: нарушена схема ответа"
+            )
+        return explanation
 
     # --- Упрощённая проверка покрытия (новый контракт /check-coverage) ---
     def check_coverage(self, payload: dict) -> dict:

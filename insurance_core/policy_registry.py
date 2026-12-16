@@ -486,6 +486,56 @@ class PolicyRegistry:
             row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
         return self._claim_from_row(row) if row else None
 
+    def update_claim(
+        self,
+        claim_id: str,
+        *,
+        verdict: str,
+        amount: Decimal,
+        reason_code: str | None = None,
+        clause_code: str = "",
+        clause_id: str = "",
+        citation: str = "",
+        clause_text: str = "",
+        breakdown: list[Step] | None = None,
+    ) -> ClaimOut:
+        """Пересчитывает сохранённые поля заявления (оспаривание/повтор).
+
+        Используется сервисом Claim Coaching: повторное заявление по новому
+        risk_code заново считает вердикт и сумму и сохраняет их в реестре.
+        """
+        breakdown_json = json.dumps(
+            [step.model_dump(mode="json") for step in (breakdown or [])],
+            ensure_ascii=False,
+        )
+        with self._connection() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE claims
+                SET verdict = ?, amount = ?, reason_code = ?, clause_code = ?,
+                    clause_id = ?, citation = ?, clause_text = ?, breakdown_json = ?
+                WHERE id = ?
+                """,
+                (
+                    verdict,
+                    str(amount),
+                    reason_code,
+                    clause_code,
+                    clause_id,
+                    citation,
+                    clause_text,
+                    breakdown_json,
+                    claim_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise RegistryError(
+                    "CLAIM_NOT_FOUND", f"Заявление {claim_id} не найдено"
+                )
+        claim = self.get_claim(claim_id)
+        assert claim is not None
+        return claim
+
     def list_claims(self, policy_id: str) -> list[ClaimOut]:
         with self._connection() as conn:
             rows = conn.execute(
