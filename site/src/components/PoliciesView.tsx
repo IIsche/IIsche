@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Banknote, CalendarDays, ChevronDown, FileCheck2, Loader2, Quote, ShieldCheck, XCircle } from 'lucide-react';
 import type { Claim, Product } from '@/types';
 import { formatMoney } from '@/data';
-import { getApiErrorMessage, getProductCoverage, labelRisk, type CoverageDto } from '@/api/shopApi';
+import { getApiErrorMessage, getProductCoverage, labelRisk, type CoverageDto, type DemoClaimResponseDto } from '@/api/shopApi';
 import { refreshOrderHistory, toUiClaim, toUiPolicy, type StoredCheckout } from '@/api/orderHistory';
+import { formatIsoDate, formatIsoDateTime } from '@/data/dates';
 import { useCart } from '@/store';
 import { Badge, Button, Card, EmptyState } from './ui';
 import { cn } from './ui';
+import { PolicyReceiptCard } from './PolicyReceiptCard';
+import { ClaimAssistSection, ClaimFeaturePanel } from './ClaimFeatures';
 
 const POLICY_MASCOTS = [
   '/images/fox-peek.png',
@@ -26,6 +29,7 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
     setLoading(true);
     const entries = await refreshOrderHistory();
     setHistory(entries);
+    setExpandedPolicyId(entries[0]?.policyId ?? null);
     setLoading(false);
   }, []);
 
@@ -77,6 +81,31 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
   });
   const productsById = new Map<string, Product>(products.map((product) => [product.id, product]));
 
+  function addClaimToHistory(policyId: string, claim: Claim, eventName: string, response: DemoClaimResponseDto) {
+    setHistory((entries) => entries.map((entry) => {
+      if (entry.policyId !== policyId) return entry;
+      const exists = entry.claims.some((saved) => saved.response.claim_id === claim.id || saved.response.claim.id === claim.id);
+      const savedClaim = { eventName, response, uiClaim: claim };
+      return {
+        ...entry,
+        claims: exists
+          ? entry.claims.map((saved) => saved.response.claim_id === claim.id || saved.response.claim.id === claim.id
+            ? savedClaim
+            : saved)
+          : [savedClaim, ...entry.claims],
+      };
+    }));
+  }
+
+  function updateClaimInHistory(policyId: string, claim: Claim) {
+    setHistory((entries) => entries.map((entry) => entry.policyId !== policyId ? entry : {
+      ...entry,
+      claims: entry.claims.map((saved) => saved.response.claim_id === claim.id || saved.response.claim.id === claim.id
+        ? { ...saved, uiClaim: claim }
+        : saved),
+    }));
+  }
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <section className="policies-hero relative overflow-hidden rounded-[30px] border p-5 sm:p-8 lg:p-9">
@@ -119,6 +148,7 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
       <div className="space-y-4">
         {policies.map((policy, index) => {
           const product = productsById.get(policy.productId);
+          const checkoutEntry = history.find((entry) => entry.policyId === policy.id);
           const mascot = POLICY_MASCOTS[index % POLICY_MASCOTS.length];
           const policyClaims = claimsByPolicy.get(policy.id) ?? [];
           const expanded = expandedPolicyId === policy.id;
@@ -201,6 +231,20 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
                 id={`policy-details-${policy.id}`}
                 className={cn('mt-5 border-t border-[#112353]/10 pt-5', expanded ? 'block' : 'hidden')}
               >
+                {checkoutEntry && (
+                  <PolicyReceiptCard
+                    policyId={policy.id}
+                    initialStatus={checkoutEntry.policy.status}
+                    active={expanded}
+                  />
+                )}
+                {checkoutEntry && (
+                  <ClaimAssistSection
+                    policy={policy}
+                    orderId={checkoutEntry.orderId}
+                    onClaimCreated={(claim, eventName, response) => addClaimToHistory(policy.id, claim, eventName, response)}
+                  />
+                )}
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="rounded-2xl border border-white/80 bg-white/70 p-4">
                     <h4 className="text-sm font-extrabold text-slate-900">Детали полиса</h4>
@@ -240,7 +284,16 @@ export function PoliciesView({ onGoCatalog }: { onGoCatalog: () => void }) {
                   </div>
                   {policyClaims.length > 0 ? (
                     <div className="mt-3 space-y-3">
-                      {policyClaims.map((claim) => <VerdictCard key={claim.id} claim={claim} />)}
+                      {policyClaims.map((claim) => (
+                        <div key={claim.id}>
+                          <VerdictCard claim={claim} />
+                          <ClaimFeaturePanel
+                            claim={claim}
+                            productPrice={policy.productPrice}
+                            onUpdated={(updatedClaim) => updateClaimInHistory(policy.id, updatedClaim)}
+                          />
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <p className="mt-2 text-xs font-medium text-slate-500">По этому устройству страховые случаи ещё не регистрировались.</p>
@@ -323,7 +376,7 @@ function PolicyCoverage({ productId }: { productId: string }) {
           {coverage.clauses.map((clause) => (
             <div key={clause.clause_id} className="rounded-xl bg-[#F5F7FF] p-3">
               <p className="text-[11px] font-extrabold text-[#3860BA]">
-                {clause.citation || clause.clause_id}{clause.risk_code ? ` · ${labelRisk(clause.risk_code)}` : ''}
+                {clause.citation || 'Условие полиса'}{clause.risk_code ? ` · ${labelRisk(clause.risk_code)}` : ''}
               </p>
               <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600">{clause.text || clause.clause_text || ''}</p>
             </div>
@@ -355,7 +408,7 @@ function getPolicyExpiry(createdAt: string): Date | null {
 }
 
 function formatDate(date: Date): string {
-  return date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return formatIsoDate(date);
 }
 
 function getPolicyTheme(category: string) {
@@ -403,7 +456,7 @@ export function VerdictCard({ claim }: { claim: Claim }) {
         <span>{claim.quote}</span>
       </blockquote>
       <p className="mt-2 text-xs font-semibold text-slate-500">
-        {new Date(claim.createdAt).toLocaleString('ru-RU')}
+        {formatIsoDateTime(claim.createdAt)}
         {paid && claim.payoutPercent !== undefined && claim.maxSum !== undefined
           && ` · ${claim.payoutPercent}% от цены, лимит ${formatMoney(claim.maxSum)}`}
       </p>
