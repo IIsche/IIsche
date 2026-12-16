@@ -13,6 +13,7 @@ import {
 import { refreshOrderHistory, saveDemoClaim, toUiClaim, toUiPolicy } from '@/api/orderHistory';
 import { Badge, Button, Card, EmptyState } from './ui';
 import { VerdictCard } from './PoliciesView';
+import { ClaimFeaturePanel } from './ClaimFeatures';
 import { useToast } from '@/store';
 
 export function AdminView() {
@@ -233,8 +234,8 @@ export function AdminView() {
                 }
               >
                 <span>
-                  <span className="block text-sm font-bold text-slate-800">{clause.risk_code ? labelRisk(clause.risk_code) : clause.clause_id}</span>
-                  <span className="mt-0.5 block text-[11px] font-semibold text-slate-500">{clause.citation || clause.clause_id}</span>
+                  <span className="block text-sm font-bold text-slate-800">{clause.risk_code ? labelRisk(clause.risk_code) : 'Условие полиса'}</span>
+                  <span className="mt-0.5 block text-[11px] font-semibold text-slate-500">{clause.citation || 'Условие полиса'}</span>
                 </span>
                 <Badge tone={clause.type === 'exclusion' ? 'red' : 'blue'}>{clause.type === 'exclusion' ? 'Исключение' : 'Покрытие'}</Badge>
               </button>
@@ -256,6 +257,14 @@ export function AdminView() {
             <div className="mt-4">
               <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-400">Последний вердикт</p>
               <VerdictCard claim={lastClaim} />
+              <ClaimFeaturePanel
+                claim={lastClaim}
+                productPrice={selectedPolicy?.productPrice ?? 0}
+                onUpdated={(updatedClaim) => {
+                  setLastClaim(updatedClaim);
+                  setClaims((current) => current.map((claim) => claim.id === updatedClaim.id ? updatedClaim : claim));
+                }}
+              />
             </div>
           )}
         </Card>

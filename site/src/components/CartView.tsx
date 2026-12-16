@@ -10,13 +10,16 @@ import {
   getApiErrorMessage,
   getOrder,
   getPolicy,
+  getValueNarrative,
   ShopApiError,
   type OrderDto,
   type PolicyDto,
+  type ValueNarrativeDto,
 } from '@/api/shopApi';
 import { saveCheckout } from '@/api/orderHistory';
 import { Button, Card, EmptyState, Input } from './ui';
 import { InsuranceWidget } from './InsuranceWidget';
+import { ValueNarrativePanel } from './ValueNarrativePanel';
 
 interface CheckoutCustomer {
   name: string;
@@ -32,15 +35,21 @@ interface CreatedPolicy {
 }
 
 export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => void; onGoPolicies: () => void }) {
-  const { items, remove, setQty, toggleInsurance, clear, cartLoading, cartError } = useCart();
+  const { items, cartId, remove, setQty, toggleInsurance, clear, cartLoading, cartError } = useCart();
   const { push } = useToast();
   const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [offeredNarrativeState, setOfferedNarrativeState] = useState<{
+    itemsKey: string;
+    narrative: ValueNarrativeDto;
+  } | null>(null);
   const [buyingAll, setBuyingAll] = useState(false);
   const [customer, setCustomer] = useState<CheckoutCustomer>({ name: '', contact: '' });
   const [customerErrors, setCustomerErrors] = useState<CustomerFieldErrors>({});
 
   const goodsTotal = useMemo(() => items.reduce((sum, item) => sum + item.lineTotal, 0), [items]);
+  const itemsKey = useMemo(() => items.map((item) => `${item.product.id}:${item.quantity}`).join('|'), [items]);
   const insuredCount = items.filter((item) => item.hasInsurance).length;
+  const offerNarrative = offeredNarrativeState?.itemsKey === itemsKey ? offeredNarrativeState.narrative : null;
 
   function updateCustomer(field: keyof CheckoutCustomer, value: string) {
     setCustomer((current) => ({ ...current, [field]: value }));
@@ -79,6 +88,10 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     const temporaryCart = await createCart();
     const filledCart = await addCartItem(temporaryCart.id, item.product.id, item.quantity);
     const offerResponse = await createInsuranceOffer(filledCart.id);
+    // Refresh the cart narrative after the Shop API offer so its headline uses the issued premium.
+    void getValueNarrative(filledCart.id)
+      .then(({ narrative }) => setOfferedNarrativeState({ itemsKey, narrative }))
+      .catch(() => undefined);
     const idempotencyKey = `lispolis-${crypto.randomUUID()}`;
 
     try {
@@ -236,6 +249,14 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
           Товаров: {items.reduce((sum, item) => sum + item.quantity, 0)}
         </span>
       </div>
+
+      <ValueNarrativePanel
+        cartId={cartId}
+        itemCount={items.length}
+        itemsKey={itemsKey}
+        offerNarrative={offerNarrative}
+        onGoCatalog={onGoCatalog}
+      />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">

@@ -10,6 +10,7 @@ import {
   createCart,
   createInsuranceOffer,
   getPolicy,
+  getValueNarrative,
   type CartDto,
   type InsuranceOfferResponseDto,
   type OrderDto,
@@ -27,6 +28,16 @@ vi.mock('@/api/shopApi', () => ({
   checkout: vi.fn(),
   createCart: vi.fn(),
   createInsuranceOffer: vi.fn(),
+  getValueNarrative: vi.fn(async () => ({
+    narrative: {
+      headline: 'Защита устройства',
+      why_it_matters: [],
+      scenarios: [],
+      honest_exclusions: [],
+      premium_rub: 1000,
+      coverage_amount_rub: 50000,
+    },
+  })),
   getApiErrorMessage: vi.fn(() => 'Shop API временно недоступен'),
   getOrder: vi.fn(),
   getPolicy: vi.fn(),
@@ -210,6 +221,7 @@ describe('CartView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
 
     await waitFor(() => expect(onGoPolicies).toHaveBeenCalledOnce());
+    await waitFor(() => expect(getValueNarrative).toHaveBeenCalledWith(API_CART.id));
     expect(checkout).toHaveBeenCalledWith(
       expect.objectContaining({ customer: { name: 'Мария Иванова', contact: 'maria@example.com' } }),
       expect.any(String),
