@@ -4,6 +4,7 @@ import { ProductCard } from './ProductCard';
 import { Badge, Button, Card, EmptyState, Input } from './ui';
 import { cn } from './ui';
 import { useCart } from '@/store';
+import { formatIsoDateTime } from '@/data/dates';
 
 const CATEGORIES = ['Все', 'Смартфон', 'Ноутбук', 'Наушники', 'Электроника'] as const;
 
@@ -148,7 +149,7 @@ export function CatalogView() {
                   </p>
                   {catalogSavedAt && (
                     <p className="mt-1 text-xs font-medium text-amber-800">
-                      Последнее успешное обновление: {new Date(catalogSavedAt).toLocaleString('ru-RU')}
+                      Последнее успешное обновление: {formatIsoDateTime(catalogSavedAt)}
                     </p>
                   )}
                   {catalogError && <p role="alert" className="mt-2 text-sm font-semibold text-amber-950">{catalogError}</p>}

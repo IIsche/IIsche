@@ -178,6 +178,118 @@ export interface DemoClaimRequestDto {
   description?: string;
 }
 
+export interface NarrativeTextDto {
+  text: string;
+  clause_id: string;
+}
+
+export interface ValueScenarioDto extends NarrativeTextDto {
+  risk_code: string;
+  title: string;
+  max_payout_rub: number;
+}
+
+export interface ValueNarrativeDto {
+  headline: string;
+  why_it_matters: NarrativeTextDto[];
+  scenarios: ValueScenarioDto[];
+  honest_exclusions: NarrativeTextDto[];
+  premium_rub: number;
+  coverage_amount_rub: number;
+  clause_ids?: string[];
+}
+
+export interface ValueNarrativeResponseDto {
+  narrative: ValueNarrativeDto;
+  value_facts?: {
+    scenarios?: unknown[];
+    exclusions?: unknown[];
+    premium_rub?: number;
+    coverage_amount_rub?: number;
+    coverage_period_days?: number;
+  };
+}
+
+export interface PolicyReceiptDto {
+  headline: string;
+  thanks_line: string;
+  covered_now: NarrativeTextDto[];
+  how_to_claim: string[];
+  important_deadline: string;
+  clause_ids?: string[];
+}
+
+export interface PolicyReceiptResponseDto {
+  receipt: PolicyReceiptDto;
+  source?: string;
+  fallback?: boolean;
+}
+
+export interface ClaimAssistRequestDto {
+  policy_id: string;
+  user_description: string;
+  occurred_at?: string | null;
+  damage_amount?: string | null;
+  risk_code_hint?: string | null;
+}
+
+export interface ClaimAssistBreakdownDto {
+  step: string;
+  formula?: string;
+  value: string;
+}
+
+export interface ClaimAssistDto {
+  risk_code: string | null;
+  risk_name?: string | null;
+  verdict: 'payout' | 'denial' | null;
+  amount_rub: number | null;
+  clause_id?: string | null;
+  citation?: string | null;
+  clause_text?: string | null;
+  message: string;
+  breakdown?: ClaimAssistBreakdownDto[];
+  clarifying_question?: string | null;
+  candidate_risk_codes?: string[];
+}
+
+export interface ClaimAssistResponseDto {
+  assist: ClaimAssistDto;
+}
+
+export interface ExplainDenialDto {
+  summary: NarrativeTextDto[];
+  clause_ids?: string[];
+  what_could_change: string[];
+  possible_appeal: boolean;
+}
+
+export interface ExplainDenialResponseDto {
+  explanation: ExplainDenialDto;
+}
+
+export interface AppealRequestDto {
+  risk_code: string;
+  damage_amount: string;
+  occurred_at?: string;
+  description?: string;
+}
+
+export interface AppealResponseDto {
+  claim_id: string;
+  old_verdict: string;
+  new_verdict: string;
+  old_amount_rub: number;
+  new_amount_rub: number;
+  clause_id: string;
+  citation: string;
+}
+
+export type ClaimDetailsDto = ClaimDto & {
+  new_verdict?: string;
+  new_amount_rub?: number;
+};
+
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
@@ -246,6 +358,7 @@ export async function addCartItem(cartId: string, productId: string, quantity = 
     method: 'POST',
     body: JSON.stringify({ product_id: productId, quantity }),
   });
+  invalidateValueNarrativeCache(cartId);
   return result.cart;
 }
 
@@ -254,6 +367,7 @@ export async function updateCartItem(cartId: string, itemId: string, quantity: n
     `/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`,
     { method: 'PATCH', body: JSON.stringify({ quantity }) },
   );
+  invalidateValueNarrativeCache(cartId);
   return result.cart;
 }
 
@@ -262,6 +376,7 @@ export async function deleteCartItem(cartId: string, itemId: string): Promise<Ca
     `/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`,
     { method: 'DELETE' },
   );
+  invalidateValueNarrativeCache(cartId);
   return result.cart;
 }
 
@@ -269,8 +384,13 @@ export function getProductCoverage(productId: string): Promise<CoverageDto> {
   return request(`/products/${encodeURIComponent(productId)}/coverage`, {}, COVERAGE_REQUEST_TIMEOUT_MS);
 }
 
-export function createInsuranceOffer(cartId: string): Promise<InsuranceOfferResponseDto> {
-  return request(`/carts/${encodeURIComponent(cartId)}/insurance-offer`, { method: 'POST' });
+export async function createInsuranceOffer(cartId: string): Promise<InsuranceOfferResponseDto> {
+  const result = await request<InsuranceOfferResponseDto>(
+    `/carts/${encodeURIComponent(cartId)}/insurance-offer`,
+    { method: 'POST' },
+  );
+  invalidateValueNarrativeCache(cartId);
+  return result;
 }
 
 export function checkout(
@@ -292,6 +412,120 @@ export async function getOrder(orderId: string): Promise<OrderDto> {
 export async function getPolicy(policyId: string): Promise<PolicyDto> {
   const result = await request<{ policy: PolicyDto }>(`/policies/${encodeURIComponent(policyId)}`);
   return result.policy;
+}
+
+const valueNarrativeCache = new Map<string, ValueNarrativeResponseDto>();
+const valueNarrativeRequests = new Map<string, Promise<ValueNarrativeResponseDto>>();
+const policyReceiptCache = new Map<string, PolicyReceiptResponseDto>();
+const policyReceiptRequests = new Map<string, Promise<PolicyReceiptResponseDto>>();
+const explainDenialCache = new Map<string, ExplainDenialResponseDto>();
+const explainDenialRequests = new Map<string, Promise<ExplainDenialResponseDto>>();
+const claimCache = new Map<string, ClaimDetailsDto>();
+const claimRequests = new Map<string, Promise<ClaimDetailsDto>>();
+
+export function invalidateValueNarrativeCache(cartId: string): void {
+  valueNarrativeCache.delete(cartId);
+  valueNarrativeRequests.delete(cartId);
+}
+
+export function getValueNarrative(cartId: string): Promise<ValueNarrativeResponseDto> {
+  const cached = valueNarrativeCache.get(cartId);
+  if (cached) return Promise.resolve(cached);
+  const pending = valueNarrativeRequests.get(cartId);
+  if (pending) return pending;
+
+  const nextRequest = request<ValueNarrativeResponseDto>(
+    `/carts/${encodeURIComponent(cartId)}/value-narrative`,
+    { method: 'POST' },
+  ).then((result) => {
+    if (valueNarrativeRequests.get(cartId) === nextRequest) valueNarrativeCache.set(cartId, result);
+    return result;
+  }).finally(() => {
+    if (valueNarrativeRequests.get(cartId) === nextRequest) valueNarrativeRequests.delete(cartId);
+  });
+  valueNarrativeRequests.set(cartId, nextRequest);
+  return nextRequest;
+}
+
+export function refreshValueNarrative(cartId: string): Promise<ValueNarrativeResponseDto> {
+  invalidateValueNarrativeCache(cartId);
+  return getValueNarrative(cartId);
+}
+
+export function getPolicyReceipt(policyId: string): Promise<PolicyReceiptResponseDto> {
+  const cached = policyReceiptCache.get(policyId);
+  if (cached) return Promise.resolve(cached);
+  const pending = policyReceiptRequests.get(policyId);
+  if (pending) return pending;
+
+  const nextRequest = request<PolicyReceiptResponseDto>(
+    `/policies/${encodeURIComponent(policyId)}/receipt`,
+  ).then((result) => {
+    if (policyReceiptRequests.get(policyId) === nextRequest) policyReceiptCache.set(policyId, result);
+    return result;
+  }).finally(() => {
+    if (policyReceiptRequests.get(policyId) === nextRequest) policyReceiptRequests.delete(policyId);
+  });
+  policyReceiptRequests.set(policyId, nextRequest);
+  return nextRequest;
+}
+
+export function createClaimAssist(body: ClaimAssistRequestDto): Promise<ClaimAssistResponseDto> {
+  return request('/claim-assist', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function getExplainDenial(claimId: string): Promise<ExplainDenialResponseDto> {
+  const cached = explainDenialCache.get(claimId);
+  if (cached) return Promise.resolve(cached);
+  const pending = explainDenialRequests.get(claimId);
+  if (pending) return pending;
+
+  const nextRequest = request<ExplainDenialResponseDto>(
+    `/claims/${encodeURIComponent(claimId)}/explain`,
+    { method: 'POST' },
+  ).then((result) => {
+    if (explainDenialRequests.get(claimId) === nextRequest) explainDenialCache.set(claimId, result);
+    return result;
+  }).finally(() => {
+    if (explainDenialRequests.get(claimId) === nextRequest) explainDenialRequests.delete(claimId);
+  });
+  explainDenialRequests.set(claimId, nextRequest);
+  return nextRequest;
+}
+
+export function getClaim(claimId: string): Promise<ClaimDetailsDto> {
+  const cached = claimCache.get(claimId);
+  if (cached) return Promise.resolve(cached);
+  const pending = claimRequests.get(claimId);
+  if (pending) return pending;
+
+  const nextRequest = request<ClaimDetailsDto | { claim: ClaimDetailsDto }>(
+    `/claims/${encodeURIComponent(claimId)}`,
+  ).then((result) => {
+    const claim = 'claim' in result ? result.claim : result;
+    if (claimRequests.get(claimId) === nextRequest) claimCache.set(claimId, claim);
+    return claim;
+  }).finally(() => {
+    if (claimRequests.get(claimId) === nextRequest) claimRequests.delete(claimId);
+  });
+  claimRequests.set(claimId, nextRequest);
+  return nextRequest;
+}
+
+export function invalidateClaimCaches(claimId: string): void {
+  claimCache.delete(claimId);
+  claimRequests.delete(claimId);
+  explainDenialCache.delete(claimId);
+  explainDenialRequests.delete(claimId);
+}
+
+export async function appealClaim(claimId: string, body: AppealRequestDto): Promise<AppealResponseDto> {
+  const result = await request<AppealResponseDto>(
+    `/claims/${encodeURIComponent(claimId)}/appeal`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+  invalidateClaimCaches(claimId);
+  return result;
 }
 
 export function createDemoClaim(body: DemoClaimRequestDto): Promise<DemoClaimResponseDto> {
@@ -377,10 +611,23 @@ export function getApiErrorMessage(error: unknown): string {
       return 'Состав корзины изменился. Запросите новое предложение по страховке.';
     case 'CART_NOT_FOUND':
       return 'Корзина устарела. Обновите страницу и попробуйте снова.';
-    case 'VALIDATION_ERROR': {
-      const agentError = error.details.agent_error;
-      return typeof agentError === 'string' ? `${error.message} (${agentError})` : error.message;
+    case 'POLICY_NOT_FOUND':
+      return 'Полис не найден. Обновите список полисов и попробуйте ещё раз.';
+    case 'CLAIM_NOT_FOUND':
+      return 'Заявление не найдено. Обновите страницу и попробуйте ещё раз.';
+    case 'CART_IS_EMPTY':
+      return 'Добавьте товар в корзину, чтобы увидеть условия защиты.';
+    case 'VALIDATION_ERROR':
+    case 'HTTP_422': {
+      const agentError = error.details?.agent_error;
+      return typeof agentError === 'string'
+        ? `${error.message} (${agentError})`
+        : 'Проверьте введённые данные и статус полиса.';
     }
+    case 'HTTP_404':
+      return 'Запрошенные данные не найдены. Обновите страницу и попробуйте ещё раз.';
+    case 'HTTP_409':
+      return 'Данные уже изменились. Обновите страницу и повторите запрос.';
     case 'NETWORK_ERROR':
       return 'Не удалось подключиться к магазину. Проверьте доступность Shop API.';
     default:

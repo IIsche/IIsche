@@ -229,7 +229,7 @@ function AssistantBody({
           <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
             {coverage.clauses.map((clause) => {
               const text = clause.text || clause.clause_text || '';
-              const citation = clause.citation || clause.clause_id;
+              const citation = clause.citation || 'Условие полиса';
               return (
                 <div key={clause.clause_id} className="rounded-2xl border border-white bg-white/90 p-3">
                   <div className="flex flex-wrap items-center gap-2">

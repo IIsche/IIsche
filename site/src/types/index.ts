@@ -49,6 +49,8 @@ export interface Claim {
   payoutAmount: number;
   createdAt: string;
   clauseId?: string | null;
+  occurredAt?: string;
+  damageAmount?: string;
   payoutPercent?: number;
   maxSum?: number;
 }
