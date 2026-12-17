@@ -31,6 +31,18 @@ interface CreatedPolicy {
   premium: number;
 }
 
+// crypto.randomUUID доступен только в secure-контексте (HTTPS/localhost).
+// Сайт открывается по http://<IP>, поэтому нужен запасной генератор UUID v4.
+function uuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => void; onGoPolicies: () => void }) {
   const { items, remove, setQty, toggleInsurance, clear, cartLoading, cartError } = useCart();
   const { push } = useToast();
@@ -79,7 +91,7 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     const temporaryCart = await createCart();
     const filledCart = await addCartItem(temporaryCart.id, item.product.id, item.quantity);
     const offerResponse = await createInsuranceOffer(filledCart.id);
-    const idempotencyKey = `lispolis-${crypto.randomUUID()}`;
+    const idempotencyKey = `lispolis-${uuidV4()}`;
 
     try {
       const result = await checkout({

@@ -180,7 +180,7 @@ describe('Shop API client', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('aborts only coverage requests after the 3-second client timeout', async () => {
+  it('aborts only coverage requests after the 35-second client timeout', async () => {
     vi.useFakeTimers();
     fetchMock.mockImplementation((_input, init) => {
       const signal = init?.signal;
@@ -196,7 +196,7 @@ describe('Shop API client', () => {
     expect(signal).toBeInstanceOf(AbortSignal);
     if (!signal) throw new Error('Expected the coverage request to provide an abort signal');
 
-    await vi.advanceTimersByTimeAsync(2_999);
+    await vi.advanceTimersByTimeAsync(34_999);
     expect(signal.aborted).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1);
@@ -206,7 +206,7 @@ describe('Shop API client', () => {
     expect(error).toBeInstanceOf(ShopApiError);
     if (!(error instanceof ShopApiError)) throw error;
     expect(error.code).toBe('CLIENT_TIMEOUT');
-    expect(getApiErrorMessage(error)).toBe('Не удалось загрузить условия страхования за 3 секунды. Попробуйте ещё раз.');
+    expect(getApiErrorMessage(error)).toBe('Не удалось загрузить условия страхования за 35 секунд. Попробуйте ещё раз.');
   });
 });
 

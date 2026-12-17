@@ -18,6 +18,12 @@ export function CatalogView() {
   } = useCart();
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('Все');
   const [query, setQuery] = useState('');
+  const [reduceMotion] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
 
   const filtered = useMemo(() => {
     return products.filter((product) => {
@@ -79,12 +85,28 @@ export function CatalogView() {
                 <span className="block text-sm font-extrabold text-[#112353]">каждый день</span>
               </span>
             </div>
-            <img
-              src="/images/fox-peek.png"
-              alt="Лисёнок ЛисПолис выглядывает из-за карточки"
-              className="hero-fox relative z-10 max-h-full w-[88%] max-w-[370px] object-contain object-bottom"
-              fetchPriority="high"
-            />
+            {reduceMotion ? (
+              <img
+                src="/images/fox-peek.png"
+                alt="Лисёнок ЛисПолис выглядывает из-за карточки"
+                className="hero-fox relative z-10 max-h-full w-[88%] max-w-[370px] object-contain object-bottom"
+                fetchPriority="high"
+              />
+            ) : (
+              <video
+                className="hero-fox hero-fox-video relative z-10 max-h-full w-[88%] max-w-[370px] object-contain object-bottom"
+                autoPlay
+                muted
+                playsInline
+                preload="auto"
+                poster="/images/fox-peek-poster.jpg"
+                role="img"
+                aria-label="Лисёнок ЛисПолис выглядывает из-за карточки"
+              >
+                <source src="/images/fox-peek.webm" type="video/webm" />
+                <source src="/images/fox-peek.mp4" type="video/mp4" />
+              </video>
+            )}
             <div className="absolute bottom-3 left-1 z-20 rounded-2xl border border-white/80 bg-white/90 px-3 py-2 shadow-[0_12px_30px_rgba(17,35,83,0.1)] sm:left-0 sm:px-4">
               <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">Премия</p>
               <p className="text-sm font-extrabold text-[#112353]">по предложению магазина</p>
