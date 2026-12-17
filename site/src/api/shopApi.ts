@@ -1,8 +1,8 @@
 import type { Product, ProductCategory } from '@/types';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
-const COVERAGE_REQUEST_TIMEOUT_MS = 3_000;
-const COVERAGE_TIMEOUT_MESSAGE = 'Не удалось загрузить условия страхования за 3 секунды. Попробуйте ещё раз.';
+const COVERAGE_REQUEST_TIMEOUT_MS = 35_000;
+const COVERAGE_TIMEOUT_MESSAGE = 'Не удалось загрузить условия страхования за 35 секунд. Попробуйте ещё раз.';
 
 interface ErrorBody {
   code?: string;
