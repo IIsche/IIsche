@@ -1,8 +1,12 @@
+import { useCallback, useState } from 'react';
 import { ArrowRight, FileCheck2, ShieldCheck } from 'lucide-react';
+import type { Claim, CartItem } from '@/types';
 import { formatMoney } from '@/data';
-import type { CartItem } from '@/types';
 import type { OrderDto, PolicyDto, ValueNarrativeDto } from '@/api/shopApi';
+import { toUiPolicy } from '@/api/orderHistory';
 import { Badge, Button, Card } from './ui';
+import { ClaimAssistSection, ClaimFeaturePanel } from './ClaimFeatures';
+import { PolicyReceiptCard } from './PolicyReceiptCard';
 import { ValueNarrativePanel } from './ValueNarrativePanel';
 
 export interface CheckoutConfirmationPurchase {
@@ -25,6 +29,13 @@ export function CheckoutConfirmation({
   onGoCatalog: () => void;
   onGoPolicies: () => void;
 }) {
+  const [claimsByPolicy, setClaimsByPolicy] = useState<Record<string, Claim[]>>({});
+  const [denialPanelIds, setDenialPanelIds] = useState<string[]>([]);
+  const [policyStatuses, setPolicyStatuses] = useState<Record<string, string>>({});
+  const updatePolicyStatus = useCallback((policyId: string, status: string) => {
+    const uiStatus = status === 'issued' ? 'active' : status;
+    setPolicyStatuses((current) => current[policyId] === uiStatus ? current : { ...current, [policyId]: uiStatus });
+  }, []);
   const total = purchases.reduce((sum, purchase) => sum + purchase.order.grand_total, 0);
   const totalPremium = purchases.reduce((sum, purchase) => sum + purchase.premium, 0);
 
@@ -55,7 +66,8 @@ export function CheckoutConfirmation({
         <section aria-labelledby="checkout-confirmation-items" className="mt-5 space-y-3">
           <h2 id="checkout-confirmation-items" className="text-sm font-extrabold text-slate-800">Оформленные товары</h2>
           {purchases.map((purchase) => {
-            const status = getPolicyStatus(purchase.policy.status);
+            const currentStatus = policyStatuses[purchase.policy.id] ?? purchase.policy.status;
+            const status = getPolicyStatus(currentStatus);
             return (
               <article key={purchase.order.id} className="rounded-2xl border border-white bg-white/90 p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -138,6 +150,95 @@ export function CheckoutConfirmation({
             )}
           </div>
         ))}
+      </section>
+
+      <section aria-labelledby="checkout-policy-actions" className="space-y-4">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#3860BA]">Полис и страховой случай</p>
+          <h2 id="checkout-policy-actions" className="mt-1 text-xl font-extrabold text-slate-900">Документы и помощь после покупки</h2>
+          <p className="mt-1 text-sm font-medium text-slate-500">
+            Квитанция появится после выпуска полиса. Claim Assist доступен после его активации — заявление нельзя отправить раньше.
+          </p>
+        </div>
+        {purchases.map((purchase) => {
+          const uiPolicy = toUiPolicy({
+            orderId: purchase.order.id,
+            policyId: purchase.policy.id,
+            order: purchase.order,
+            policy: purchase.policy,
+            claims: [],
+            savedAt: purchase.order.created_at,
+          });
+          const currentUiPolicy = {
+            ...uiPolicy,
+            status: policyStatuses[purchase.policy.id] ?? uiPolicy.status,
+          };
+          const policyClaims = claimsByPolicy[purchase.policy.id] ?? [];
+
+          return (
+            <article key={`policy-actions-${purchase.order.id}`} className="space-y-3 rounded-3xl border border-[#D7E2FD] bg-[#F8FAFF] p-4 sm:p-5">
+              <h3 className="text-sm font-extrabold text-slate-900">{purchase.item.product.name}</h3>
+              {currentUiPolicy.status === 'failed' ? (
+                <Card className="border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-950">
+                  Полис не выпущен, поэтому квитанция недоступна.
+                </Card>
+              ) : (
+                <PolicyReceiptCard
+                  policyId={purchase.policy.id}
+                  initialStatus={purchase.policy.status}
+                  active
+                  onPolicyStatusChange={updatePolicyStatus}
+                />
+              )}
+
+              {currentUiPolicy.status === 'failed' ? (
+                <Card className="border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-950">
+                  Полис не выпущен, поэтому подать заявление по нему нельзя.
+                </Card>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs font-extrabold uppercase tracking-[0.13em] text-[#3860BA]">Claim Assist</p>
+                  <ClaimAssistSection
+                    policy={currentUiPolicy}
+                    orderId={purchase.order.id}
+                    onClaimCreated={(claim) => {
+                      setClaimsByPolicy((current) => ({
+                        ...current,
+                        [purchase.policy.id]: [...(current[purchase.policy.id] ?? []), claim],
+                      }));
+                      if (claim.verdict === 'Отказ') {
+                        setDenialPanelIds((current) => current.includes(claim.id) ? current : [...current, claim.id]);
+                      }
+                    }}
+                  />
+                </div>
+              )}
+
+              {policyClaims.filter((claim) => claim.verdict === 'Отказ' || denialPanelIds.includes(claim.id)).map((claim) => (
+                <div
+                  key={`denial-${claim.id}`}
+                  className={`rounded-2xl border p-3 ${claim.verdict === 'Отказ' ? 'border-red-200 bg-red-50/50' : 'border-[#D7E2FD] bg-[#F5F7FF]'}`}
+                >
+                  <p className={`text-xs font-extrabold uppercase tracking-[0.13em] ${claim.verdict === 'Отказ' ? 'text-red-700' : 'text-[#284E9C]'}`}>
+                    {claim.verdict === 'Отказ' ? 'Explain Denial · разбор отказа' : 'Результат Explain Denial / апелляции'}
+                  </p>
+                  <ClaimFeaturePanel
+                    claim={claim}
+                    productPrice={uiPolicy.productPrice}
+                    onUpdated={(updatedClaim) => {
+                      setClaimsByPolicy((current) => ({
+                        ...current,
+                        [purchase.policy.id]: (current[purchase.policy.id] ?? []).map((savedClaim) => (
+                          savedClaim.id === updatedClaim.id ? updatedClaim : savedClaim
+                        )),
+                      }));
+                    }}
+                  />
+                </div>
+              ))}
+            </article>
+          );
+        })}
       </section>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

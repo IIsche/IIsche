@@ -9,9 +9,14 @@ import {
   checkout,
   createCart,
   createInsuranceOffer,
+  createClaimAssist,
+  createDemoClaim,
+  getExplainDenial,
   getPolicy,
+  getPolicyReceipt,
   getValueNarrative,
   type CartDto,
+  type DemoClaimResponseDto,
   type InsuranceOfferResponseDto,
   type OrderDto,
   type PolicyDto,
@@ -23,30 +28,47 @@ vi.mock('@/store', () => ({
   useToast: vi.fn(),
 }));
 
-vi.mock('@/api/shopApi', () => ({
-  addCartItem: vi.fn(),
-  checkout: vi.fn(),
-  createCart: vi.fn(),
-  createInsuranceOffer: vi.fn(),
-  getValueNarrative: vi.fn(async () => ({
-    narrative: {
-      headline: 'Защита устройства',
-      why_it_matters: [],
-      scenarios: [],
-      honest_exclusions: [],
-      premium_rub: 1000,
-      coverage_amount_rub: 50000,
-    },
-  })),
-  getApiErrorMessage: vi.fn(() => 'Shop API временно недоступен'),
-  getOrder: vi.fn(),
-  getPolicy: vi.fn(),
-  ShopApiError: class ShopApiError extends Error {},
-}));
+vi.mock('@/api/shopApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/shopApi')>();
+  return {
+    ...actual,
+    addCartItem: vi.fn(),
+    checkout: vi.fn(),
+    createCart: vi.fn(),
+    createInsuranceOffer: vi.fn(),
+    getValueNarrative: vi.fn(async () => ({
+      narrative: {
+        headline: 'Защита устройства',
+        why_it_matters: [],
+        scenarios: [],
+        honest_exclusions: [],
+        premium_rub: 1000,
+        coverage_amount_rub: 50000,
+      },
+    })),
+    getApiErrorMessage: vi.fn(() => 'Shop API временно недоступен'),
+    getOrder: vi.fn(),
+    getPolicy: vi.fn(),
+    getPolicyReceipt: vi.fn(async () => ({
+      receipt: {
+        headline: 'Важное о полисе',
+        thanks_line: 'Спасибо за оформление.',
+        covered_now: [],
+        how_to_claim: [],
+        important_deadline: 'Подайте заявление вовремя.',
+      },
+    })),
+    createClaimAssist: vi.fn(),
+    createDemoClaim: vi.fn(),
+    getExplainDenial: vi.fn(),
+    ShopApiError: class ShopApiError extends Error {},
+  };
+});
 
-vi.mock('@/api/orderHistory', () => ({
-  saveCheckout: vi.fn(),
-}));
+vi.mock('@/api/orderHistory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/orderHistory')>();
+  return { ...actual, saveCheckout: vi.fn() };
+});
 
 vi.mock('./InsuranceWidget', () => ({
 
@@ -179,8 +201,12 @@ beforeEach(() => {
   vi.mocked(createCart).mockReset();
   vi.mocked(addCartItem).mockReset();
   vi.mocked(createInsuranceOffer).mockReset();
+  vi.mocked(createClaimAssist).mockReset();
+  vi.mocked(createDemoClaim).mockReset();
+  vi.mocked(getExplainDenial).mockReset();
   vi.mocked(checkout).mockReset();
   vi.mocked(getPolicy).mockReset();
+  vi.mocked(getPolicyReceipt).mockClear();
   vi.mocked(getValueNarrative).mockReset();
   vi.mocked(getValueNarrative).mockResolvedValue(makeNarrativeResponse('Защита устройства'));
   vi.mocked(saveCheckout).mockReset();
@@ -275,11 +301,14 @@ describe('CartView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
 
     expect(await screen.findByRole('heading', { name: 'Заказ оформлен' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: 'Pixel 10' })).toHaveLength(2);
+    expect(screen.getAllByRole('heading', { name: 'Pixel 10' })).toHaveLength(3);
     const itemSectionHeading = screen.getByRole('heading', { name: 'Оформленные товары' });
     const narrativeSectionHeading = screen.getByRole('heading', { name: 'Защита по каждой покупке' });
     expect(itemSectionHeading.compareDocumentPosition(narrativeSectionHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(await screen.findByText('Защита устройства')).toBeInTheDocument();
+    expect(await screen.findByText('Важное о полисе')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Подать заявление' })).toBeInTheDocument();
+    expect(getPolicyReceipt).toHaveBeenCalledWith(POLICY.id);
     expect(getValueNarrative).toHaveBeenCalledTimes(1);
     expect(getValueNarrative).toHaveBeenCalledWith(API_CART.id);
     expect(vi.mocked(getValueNarrative).mock.invocationCallOrder[0]).toBeLessThan(
@@ -291,6 +320,101 @@ describe('CartView', () => {
     );
     expect(saveCheckout).toHaveBeenCalledWith(ORDER, POLICY);
     expect(onGoPolicies).not.toHaveBeenCalled();
+  });
+
+  it('keeps Claim Assist unavailable until Policy Receipt confirms the policy is issued', async () => {
+    const issuingPolicy: PolicyDto = { ...POLICY, status: 'issuing' };
+    vi.mocked(createCart).mockResolvedValue(API_CART);
+    vi.mocked(addCartItem).mockResolvedValue(API_CART);
+    vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
+    vi.mocked(checkout).mockResolvedValue({ order: ORDER, policy: issuingPolicy });
+    vi.mocked(getPolicy).mockResolvedValueOnce(issuingPolicy).mockResolvedValueOnce(POLICY);
+    setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'maria@example.com' } });
+    acceptPersonalDataConsent();
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Заказ оформлен' })).toBeInTheDocument();
+    const claimAssistButton = screen.getByRole('button', { name: 'Проверить случай' });
+    expect(claimAssistButton).toBeDisabled();
+    expect(screen.getByText('Форма станет доступна после выпуска полиса.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ваш полис' })).toBeInTheDocument();
+    expect(screen.getByText('Полис оформляется…')).toBeInTheDocument();
+    expect(getPolicyReceipt).not.toHaveBeenCalled();
+    expect(createClaimAssist).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(claimAssistButton).toBeEnabled(), { timeout: 4_000, interval: 50 });
+    expect(getPolicyReceipt).toHaveBeenCalledWith(POLICY.id);
+  });
+
+  it('offers Claim Assist after checkout and explains a denied claim', async () => {
+    vi.mocked(createCart).mockResolvedValue(API_CART);
+    vi.mocked(addCartItem).mockResolvedValue(API_CART);
+    vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
+    vi.mocked(checkout).mockResolvedValue({ order: ORDER, policy: POLICY });
+    vi.mocked(getPolicy).mockResolvedValue(POLICY);
+    vi.mocked(createClaimAssist).mockResolvedValue({
+      assist: {
+        risk_code: 'THEFT_STREET',
+        risk_name: 'Кража на улице',
+        verdict: 'denial',
+        amount_rub: 0,
+        citation: 'П. 3.4',
+        clause_text: 'Кража вне места хранения не покрывается.',
+        message: 'Случай не покрывается.',
+        clarifying_question: null,
+        candidate_risk_codes: [],
+      },
+    });
+    const deniedClaim: DemoClaimResponseDto = {
+      order_id: ORDER.id,
+      policy_id: POLICY.id,
+      claim_id: 'claim-checkout-denied',
+      verdict: 'denial',
+      amount: '0',
+      amount_rub: 0,
+      clause_id: 'EXCLUSION-7',
+      citation: 'П. 3.4',
+      claim: {
+        id: 'claim-checkout-denied',
+        policy_id: POLICY.id,
+        risk_code: 'THEFT_STREET',
+        verdict: 'denial',
+        amount_rub: 0,
+        clause_id: 'EXCLUSION-7',
+        citation: 'П. 3.4',
+        clause_text: 'Кража вне места хранения не покрывается.',
+      },
+    };
+    vi.mocked(createDemoClaim).mockResolvedValue(deniedClaim);
+    vi.mocked(getExplainDenial).mockResolvedValue({
+      explanation: {
+        summary: [{ text: 'Кража вне места хранения не покрывается.', clause_id: 'EXCLUSION-7' }],
+        clause_ids: ['EXCLUSION-7'],
+        what_could_change: ['Проверьте место хранения устройства.'],
+        possible_appeal: true,
+      },
+    });
+    setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'maria@example.com' } });
+    acceptPersonalDataConsent();
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Заказ оформлен' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Подать заявление' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Что произошло?'), { target: { value: 'Наушники украли на улице.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить случай' }));
+    expect(await screen.findByText('Случай не покрывается.')).toBeInTheDocument();
+    expect(screen.getByText('Кража вне места хранения не покрывается.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подать заявление' }));
+    expect(await screen.findByRole('heading', { name: 'Почему отказ' })).toBeInTheDocument();
+    expect(await screen.findByText('Проверьте место хранения устройства.')).toBeInTheDocument();
+    expect(getExplainDenial).toHaveBeenCalledWith(deniedClaim.claim_id);
   });
 
   it('keeps the confirmation after checkout if the Value Narrative request fails', async () => {
