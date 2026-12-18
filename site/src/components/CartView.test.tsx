@@ -65,6 +65,15 @@ const PHONE: Product = {
   risks: ['Падение устройства'],
   description: 'Тестовый смартфон',
 };
+const LAPTOP: Product = {
+  id: 'laptop-1',
+  name: 'ThinkPad X1',
+  price: 119990,
+  category: 'Ноутбук',
+  image: '/images/product-laptop.svg',
+  risks: ['Падение устройства'],
+  description: 'Тестовый ноутбук',
+};
 
 const ITEM: CartItem = {
   id: 'cart-item-1',
@@ -72,6 +81,14 @@ const ITEM: CartItem = {
   quantity: 1,
   unitPrice: 64990,
   lineTotal: 64990,
+  hasInsurance: true,
+};
+const LAPTOP_ITEM: CartItem = {
+  id: 'cart-item-2',
+  product: LAPTOP,
+  quantity: 1,
+  unitPrice: 119990,
+  lineTotal: 119990,
   hasInsurance: true,
 };
 
@@ -141,12 +158,31 @@ function setup(state: ReturnType<typeof useCart> = makeCartState()) {
   return { onGoCatalog, onGoPolicies, push };
 }
 
+function acceptPersonalDataConsent() {
+  fireEvent.click(screen.getByRole('checkbox', { name: /Я согласен на обработку персональных данных/ }));
+}
+
+function makeNarrativeResponse(headline: string) {
+  return {
+    narrative: {
+      headline,
+      why_it_matters: [],
+      scenarios: [],
+      honest_exclusions: [],
+      premium_rub: 1_000,
+      coverage_amount_rub: 50_000,
+    },
+  };
+}
+
 beforeEach(() => {
   vi.mocked(createCart).mockReset();
   vi.mocked(addCartItem).mockReset();
   vi.mocked(createInsuranceOffer).mockReset();
   vi.mocked(checkout).mockReset();
   vi.mocked(getPolicy).mockReset();
+  vi.mocked(getValueNarrative).mockReset();
+  vi.mocked(getValueNarrative).mockResolvedValue(makeNarrativeResponse('Защита устройства'));
   vi.mocked(saveCheckout).mockReset();
 });
 
@@ -177,6 +213,7 @@ describe('CartView', () => {
 
     expect(screen.getByRole('heading', { name: 'Pixel 10' })).toBeInTheDocument();
     expect(screen.getByText('Товаров: 1')).toBeInTheDocument();
+    expect(getValueNarrative).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Увеличить количество' }));
     expect(state.setQty).toHaveBeenCalledWith(PHONE.id, 2);
 
@@ -191,11 +228,23 @@ describe('CartView', () => {
 
     expect(screen.getByText('Укажите имя покупателя.')).toBeInTheDocument();
     expect(screen.getByText('Укажите email или номер телефона для связи.')).toBeInTheDocument();
+    expect(screen.getByText('Подтвердите согласие на обработку персональных данных.')).toBeInTheDocument();
     expect(createCart).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith(
       'Проверьте данные покупателя',
-      'Заполните имя и укажите корректный контакт для оформления заказа.',
+      'Укажите имя и корректный контакт, а также подтвердите согласие на обработку персональных данных.',
     );
+  });
+
+  it('requires the personal-data consent before starting checkout', () => {
+    setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'maria@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    expect(screen.getByText('Подтвердите согласие на обработку персональных данных.')).toBeInTheDocument();
+    expect(createCart).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid email or phone number without calling the API', () => {
@@ -203,13 +252,14 @@ describe('CartView', () => {
 
     fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
     fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'not-a-contact' } });
+    acceptPersonalDataConsent();
     fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
 
     expect(screen.getByText('Введите корректный email или номер телефона.')).toBeInTheDocument();
     expect(createCart).not.toHaveBeenCalled();
   });
 
-  it('sends the entered customer details with the API checkout request', async () => {
+  it('shows the confirmation with the prefetched Value Narrative after successful checkout', async () => {
     vi.mocked(createCart).mockResolvedValue(API_CART);
     vi.mocked(addCartItem).mockResolvedValue(API_CART);
     vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
@@ -217,17 +267,93 @@ describe('CartView', () => {
     vi.mocked(getPolicy).mockResolvedValue(POLICY);
     const { onGoPolicies } = setup(makeCartState({ items: [ITEM], count: 1 }));
 
+    expect(screen.queryByRole('heading', { name: 'Что вы получаете' })).not.toBeInTheDocument();
+    expect(getValueNarrative).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: '  Мария Иванова  ' } });
     fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: ' maria@example.com ' } });
+    acceptPersonalDataConsent();
     fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
 
-    await waitFor(() => expect(onGoPolicies).toHaveBeenCalledOnce());
-    await waitFor(() => expect(getValueNarrative).toHaveBeenCalledWith(API_CART.id));
+    expect(await screen.findByRole('heading', { name: 'Заказ оформлен' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Pixel 10' })).toHaveLength(2);
+    const itemSectionHeading = screen.getByRole('heading', { name: 'Оформленные товары' });
+    const narrativeSectionHeading = screen.getByRole('heading', { name: 'Защита по каждой покупке' });
+    expect(itemSectionHeading.compareDocumentPosition(narrativeSectionHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText('Защита устройства')).toBeInTheDocument();
+    expect(getValueNarrative).toHaveBeenCalledTimes(1);
+    expect(getValueNarrative).toHaveBeenCalledWith(API_CART.id);
+    expect(vi.mocked(getValueNarrative).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(checkout).mock.invocationCallOrder[0],
+    );
     expect(checkout).toHaveBeenCalledWith(
       expect.objectContaining({ customer: { name: 'Мария Иванова', contact: 'maria@example.com' } }),
       expect.any(String),
     );
     expect(saveCheckout).toHaveBeenCalledWith(ORDER, POLICY);
+    expect(onGoPolicies).not.toHaveBeenCalled();
+  });
+
+  it('keeps the confirmation after checkout if the Value Narrative request fails', async () => {
+    vi.mocked(createCart).mockResolvedValue(API_CART);
+    vi.mocked(addCartItem).mockResolvedValue(API_CART);
+    vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
+    vi.mocked(checkout).mockResolvedValue({ order: ORDER, policy: POLICY });
+    vi.mocked(getPolicy).mockResolvedValue(POLICY);
+    vi.mocked(getValueNarrative).mockRejectedValueOnce(new Error('narrative unavailable'));
+    const { onGoCatalog } = setup(makeCartState({ items: [ITEM], count: 1 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'maria@example.com' } });
+    acceptPersonalDataConsent();
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Заказ оформлен' })).toBeInTheDocument();
+    expect(await screen.findByText(/Подробный разбор временно недоступен/)).toBeInTheDocument();
+    expect(getValueNarrative).toHaveBeenCalledOnce();
+    expect(onGoCatalog).not.toHaveBeenCalled();
+  });
+
+  it('requests and displays a separate Value Narrative for each purchased product', async () => {
+    const phoneCart = { ...API_CART, id: 'narrative-cart-phone' };
+    const laptopCart = { ...API_CART, id: 'narrative-cart-laptop' };
+    const laptopOrder: OrderDto = {
+      ...ORDER,
+      id: 'order-laptop',
+      items_total: LAPTOP.price,
+      grand_total: LAPTOP.price + OFFER.offer.premium,
+      items: [{
+        ...ORDER.items[0],
+        product_id: LAPTOP.id,
+        name: LAPTOP.name,
+        unit_price: LAPTOP.price,
+        line_total: LAPTOP.price,
+      }],
+    };
+    const laptopPolicy: PolicyDto = { ...POLICY, id: 'policy-laptop', policy_number: 'LP-LAPTOP' };
+    vi.mocked(createCart).mockResolvedValueOnce(phoneCart).mockResolvedValueOnce(laptopCart);
+    vi.mocked(addCartItem).mockImplementation(async (cartId) => ({ ...API_CART, id: cartId }));
+    vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
+    vi.mocked(checkout)
+      .mockResolvedValueOnce({ order: ORDER, policy: POLICY })
+      .mockResolvedValueOnce({ order: laptopOrder, policy: laptopPolicy });
+    vi.mocked(getPolicy)
+      .mockResolvedValueOnce(POLICY)
+      .mockResolvedValueOnce(laptopPolicy);
+    vi.mocked(getValueNarrative).mockImplementation(async (cartId) => makeNarrativeResponse(`Условия ${cartId}`));
+    setup(makeCartState({ items: [ITEM, LAPTOP_ITEM], count: 2 }));
+
+    fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
+    fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'maria@example.com' } });
+    acceptPersonalDataConsent();
+    fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Заказы оформлены' })).toBeInTheDocument();
+    await waitFor(() => expect(getValueNarrative).toHaveBeenCalledTimes(2));
+    expect(getValueNarrative).toHaveBeenNthCalledWith(1, 'narrative-cart-phone');
+    expect(getValueNarrative).toHaveBeenNthCalledWith(2, 'narrative-cart-laptop');
+    expect(await screen.findByText('Условия narrative-cart-phone')).toBeInTheDocument();
+    expect(await screen.findByText('Условия narrative-cart-laptop')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Что вы получаете' })).toHaveLength(2);
   });
 
   it('generates a UUID v4 idempotency key when crypto.randomUUID is unavailable', async () => {
@@ -237,13 +363,14 @@ describe('CartView', () => {
     vi.mocked(createInsuranceOffer).mockResolvedValue(OFFER);
     vi.mocked(checkout).mockResolvedValue({ order: ORDER, policy: POLICY });
     vi.mocked(getPolicy).mockResolvedValue(POLICY);
-    const { onGoPolicies } = setup(makeCartState({ items: [ITEM], count: 1 }));
+    setup(makeCartState({ items: [ITEM], count: 1 }));
 
     fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
     fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: 'maria@example.com' } });
+    acceptPersonalDataConsent();
     fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
 
-    await waitFor(() => expect(onGoPolicies).toHaveBeenCalledOnce());
+    await screen.findByRole('heading', { name: 'Заказ оформлен' });
     expect(checkout).toHaveBeenCalledWith(
       expect.objectContaining({ customer: { name: 'Мария Иванова', contact: 'maria@example.com' } }),
       expect.stringMatching(/^lispolis-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
@@ -256,6 +383,7 @@ describe('CartView', () => {
 
     fireEvent.change(screen.getByLabelText('Имя и фамилия'), { target: { value: 'Мария Иванова' } });
     fireEvent.change(screen.getByLabelText('Email или телефон'), { target: { value: '+7 (912) 345-67-89' } });
+    acceptPersonalDataConsent();
     fireEvent.click(screen.getByRole('button', { name: /Оформить полисы/ }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith(
