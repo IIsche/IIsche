@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Banknote, CalendarDays, ChevronDown, FileCheck2, Loader2, Quote, ShieldCheck, XCircle } from 'lucide-react';
 import type { Claim, Product } from '@/types';
-import { formatMoney } from '@/data';
+import { formatMoney, formatPercent } from '@/data';
 import { getApiErrorMessage, getProductCoverage, labelRisk, type CoverageDto, type DemoClaimResponseDto } from '@/api/shopApi';
 import { refreshOrderHistory, toUiClaim, toUiPolicy, type StoredCheckout } from '@/api/orderHistory';
 import { formatIsoDate, formatIsoDateTime } from '@/data/dates';
@@ -378,6 +378,11 @@ function PolicyCoverage({ productId }: { productId: string }) {
               <p className="text-[11px] font-extrabold text-[#3860BA]">
                 {clause.citation || 'Условие полиса'}{clause.risk_code ? ` · ${labelRisk(clause.risk_code)}` : ''}
               </p>
+              {typeof clause.payout_percent === 'number' && Number.isFinite(clause.payout_percent) && (
+                <p className="mt-1 text-xs font-extrabold text-[#3860BA]">
+                  Выплата: {formatPercent(clause.payout_percent)} от цены товара
+                </p>
+              )}
               <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600">{clause.text || clause.clause_text || ''}</p>
             </div>
           ))}
@@ -458,7 +463,7 @@ export function VerdictCard({ claim }: { claim: Claim }) {
       <p className="mt-2 text-xs font-semibold text-slate-500">
         {formatIsoDateTime(claim.createdAt)}
         {paid && claim.payoutPercent !== undefined && claim.maxSum !== undefined
-          && ` · ${claim.payoutPercent}% от цены, лимит ${formatMoney(claim.maxSum)}`}
+          && ` · ${formatPercent(claim.payoutPercent)} от цены, лимит ${formatMoney(claim.maxSum)}`}
       </p>
     </div>
   );
