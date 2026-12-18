@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { formatPercent } from '@/data';
 import type { Product } from '@/types';
 import { getApiErrorMessage, getProductCoverage, labelRisk, type CoverageDto } from '@/api/shopApi';
 import { useToast } from '@/store';
@@ -224,7 +225,10 @@ function AssistantBody({
             <Badge tone="blue">{coverage.terms_version}</Badge>
           </div>
           <p className="mt-1 text-xs font-medium text-slate-500">
-            Срок защиты: {coverageDays ? `${coverageDays} дней` : 'указан в полисе'} · Премия рассчитывается в предложении магазина.
+            Срок защиты: {coverageDays ? `${coverageDays} дней` : 'указан в полисе'} ·{' '}
+            {typeof coverage.premium_percent === 'number'
+              ? `Расчётная ставка премии — ${formatPercent(coverage.premium_percent)} от цены товара; точную сумму подтвердит предложение магазина.`
+              : 'Премия рассчитывается в предложении магазина.'}
           </p>
           <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
             {coverage.clauses.map((clause) => {
@@ -236,6 +240,9 @@ function AssistantBody({
                     <Badge tone={clause.type === 'exclusion' ? 'red' : 'blue'}>
                       {clause.risk_code ? labelRisk(clause.risk_code) : clause.type || 'Условие'}
                     </Badge>
+                    {typeof clause.payout_percent === 'number' && Number.isFinite(clause.payout_percent) && (
+                      <Badge tone="blue">Выплата {formatPercent(clause.payout_percent)}</Badge>
+                    )}
                     <span className="text-[11px] font-extrabold text-slate-400">{citation}</span>
                   </div>
                   <p className="mt-2 text-xs font-medium leading-relaxed text-slate-700">{text}</p>

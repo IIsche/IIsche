@@ -18,10 +18,12 @@ export function PolicyReceiptCard({
   policyId,
   initialStatus,
   active,
+  onPolicyStatusChange,
 }: {
   policyId: string;
   initialStatus: string;
   active: boolean;
+  onPolicyStatusChange?: (policyId: string, status: string) => void;
 }) {
   const [receipt, setReceipt] = useState<PolicyReceiptDto | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,8 +49,10 @@ export function PolicyReceiptCard({
             await waitOneSecond();
             if (isCancelled()) return;
             const policy = await getPolicy(policyId);
+            if (isCancelled()) return;
             status = policy.status;
             setPolicyStatus(status);
+            onPolicyStatusChange?.(policyId, status);
             continue;
           }
 
@@ -63,8 +67,10 @@ export function PolicyReceiptCard({
             await waitOneSecond();
             if (isCancelled()) return;
             const policy = await getPolicy(policyId);
+            if (isCancelled()) return;
             status = policy.status;
             setPolicyStatus(status);
+            onPolicyStatusChange?.(policyId, status);
           }
         }
         if (!isCancelled()) setError('Полис оформляется дольше обычного. Попробуйте обновить квитанцию через минуту.');
@@ -80,7 +86,7 @@ export function PolicyReceiptCard({
     return () => {
       cancelled = true;
     };
-  }, [active, initialStatus, policyId, retryKey]);
+  }, [active, initialStatus, onPolicyStatusChange, policyId, retryKey]);
 
   if (!active) return null;
 

@@ -18,20 +18,27 @@ import {
 } from '@/api/shopApi';
 import { saveCheckout } from '@/api/orderHistory';
 import { Button, Card, EmptyState, Input } from './ui';
+import { CheckoutConfirmation, type CheckoutConfirmationPurchase } from './CheckoutConfirmation';
 import { InsuranceWidget } from './InsuranceWidget';
-import { ValueNarrativePanel } from './ValueNarrativePanel';
 
 interface CheckoutCustomer {
   name: string;
   contact: string;
 }
 
-type CustomerFieldErrors = Partial<Record<keyof CheckoutCustomer, string>>;
+type CustomerFieldErrors = Partial<Record<keyof CheckoutCustomer | 'personalDataConsent', string>>;
 
 interface CreatedPolicy {
   order: OrderDto;
   policy: PolicyDto;
   premium: number;
+  cartId: string;
+  narrativeRequest: Promise<ValueNarrativeDto | null>;
+}
+
+interface CheckoutCompletion {
+  purchases: CheckoutConfirmationPurchase[];
+  warning?: string;
 }
 
 // crypto.randomUUID is only available in secure contexts; keep checkout working over http://<IP>.
@@ -47,21 +54,17 @@ function uuidV4(): string {
 }
 
 export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => void; onGoPolicies: () => void }) {
-  const { items, cartId, remove, setQty, toggleInsurance, clear, cartLoading, cartError } = useCart();
+  const { items, remove, setQty, toggleInsurance, clear, cartLoading, cartError } = useCart();
   const { push } = useToast();
   const [buyingId, setBuyingId] = useState<string | null>(null);
-  const [offeredNarrativeState, setOfferedNarrativeState] = useState<{
-    itemsKey: string;
-    narrative: ValueNarrativeDto;
-  } | null>(null);
   const [buyingAll, setBuyingAll] = useState(false);
   const [customer, setCustomer] = useState<CheckoutCustomer>({ name: '', contact: '' });
+  const [personalDataConsent, setPersonalDataConsent] = useState(false);
   const [customerErrors, setCustomerErrors] = useState<CustomerFieldErrors>({});
+  const [checkoutCompletion, setCheckoutCompletion] = useState<CheckoutCompletion | null>(null);
 
   const goodsTotal = useMemo(() => items.reduce((sum, item) => sum + item.lineTotal, 0), [items]);
-  const itemsKey = useMemo(() => items.map((item) => `${item.product.id}:${item.quantity}`).join('|'), [items]);
   const insuredCount = items.filter((item) => item.hasInsurance).length;
-  const offerNarrative = offeredNarrativeState?.itemsKey === itemsKey ? offeredNarrativeState.narrative : null;
 
   function updateCustomer(field: keyof CheckoutCustomer, value: string) {
     setCustomer((current) => ({ ...current, [field]: value }));
@@ -86,10 +89,17 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
       const isPhone = /^\+?[\d\s().-]+$/.test(contact) && phoneDigits.length >= 10 && phoneDigits.length <= 15;
       if (!isEmail && !isPhone) errors.contact = 'Введите корректный email или номер телефона.';
     }
+    // MVP consent is a client-side gate; the current Shop API contract does not persist this flag.
+    if (!personalDataConsent) {
+      errors.personalDataConsent = 'Подтвердите согласие на обработку персональных данных.';
+    }
 
     setCustomerErrors(errors);
-    if (errors.name || errors.contact) {
-      push('Проверьте данные покупателя', 'Заполните имя и укажите корректный контакт для оформления заказа.');
+    if (Object.keys(errors).length > 0) {
+      push(
+        'Проверьте данные покупателя',
+        'Укажите имя и корректный контакт, а также подтвердите согласие на обработку персональных данных.',
+      );
       return null;
     }
     return { name, contact };
@@ -99,11 +109,11 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     // Keep the existing per-device flow: each selected device gets its own API cart, offer and order.
     const temporaryCart = await createCart();
     const filledCart = await addCartItem(temporaryCart.id, item.product.id, item.quantity);
+    // Prefetch the per-purchase explanation before checkout and carry it into the confirmation screen.
+    const narrativeRequest = getValueNarrative(filledCart.id)
+      .then(({ narrative }) => narrative)
+      .catch(() => null);
     const offerResponse = await createInsuranceOffer(filledCart.id);
-    // Refresh the cart narrative after the Shop API offer so its headline uses the issued premium.
-    void getValueNarrative(filledCart.id)
-      .then(({ narrative }) => setOfferedNarrativeState({ itemsKey, narrative }))
-      .catch(() => undefined);
     const idempotencyKey = `lispolis-${uuidV4()}`;
 
     try {
@@ -125,7 +135,13 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
         // Use the policy included in checkout if the follow-up read is temporarily unavailable.
       }
       saveCheckout(result.order, policy);
-      return { order: result.order, policy, premium: offerResponse.offer.premium };
+      return {
+        order: result.order,
+        policy,
+        premium: offerResponse.offer.premium,
+        cartId: filledCart.id,
+        narrativeRequest,
+      };
     } catch (error) {
       const orderId = error instanceof ShopApiError ? error.details.order_id : undefined;
       const policyId = error instanceof ShopApiError ? error.details.policy_id : undefined;
@@ -133,7 +149,13 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
         try {
           const [order, policy] = await Promise.all([getOrder(orderId), getPolicy(policyId)]);
           saveCheckout(order, policy);
-          return { order, policy, premium: offerResponse.offer.premium };
+          return {
+            order,
+            policy,
+            premium: offerResponse.offer.premium,
+            cartId: filledCart.id,
+            narrativeRequest,
+          };
         } catch {
           // Preserve the original checkout error if the recovery reads also fail.
         }
@@ -149,20 +171,15 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     setBuyingId(item.product.id);
     try {
       const created = await createPolicy(item, buyer);
+      const purchase: CheckoutConfirmationPurchase = { ...created, item };
       try {
         await remove(item.product.id);
+        setCheckoutCompletion({ purchases: [purchase] });
       } catch (error) {
-        push('Полис оформлен', `Премия ${formatMoney(created.premium)}. Не удалось обновить исходную корзину: ${getApiErrorMessage(error)}`);
-        onGoPolicies();
-        return;
+        const warning = `Не удалось обновить исходную корзину: ${getApiErrorMessage(error)}`;
+        setCheckoutCompletion({ purchases: [purchase], warning });
+        push('Покупка оформлена', warning);
       }
-
-      if (created.policy.status === 'issued') {
-        push('Полис оформлен', `${item.product.name} — премия ${formatMoney(created.premium)}.`);
-      } else {
-        push('Заказ сохранён', `Полис не выпущен. Статус: ${created.policy.status}.`);
-      }
-      onGoPolicies();
     } catch (error) {
       push('Ошибка оформления', getApiErrorMessage(error));
     } finally {
@@ -181,18 +198,14 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     if (!buyer) return;
 
     setBuyingAll(true);
-    let completed = 0;
-    let issued = 0;
-    let totalPremium = 0;
+    const completedPurchases: CheckoutConfirmationPurchase[] = [];
     let failedMessage: string | null = null;
 
     for (const item of selected) {
       setBuyingId(item.product.id);
       try {
         const created = await createPolicy(item, buyer);
-        totalPremium += created.premium;
-        completed += 1;
-        if (created.policy.status === 'issued') issued += 1;
+        completedPurchases.push({ ...created, item });
         await remove(item.product.id);
       } catch (error) {
         failedMessage = getApiErrorMessage(error);
@@ -203,10 +216,12 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
     setBuyingId(null);
     setBuyingAll(false);
 
-    if (completed > 0) {
-      const message = `${issued} из ${completed} полисов выпущено; премия по предложениям — ${formatMoney(totalPremium)}.`;
-      push(failedMessage ? 'Оформление выполнено частично' : 'Заказы оформлены', failedMessage ? `${message} ${failedMessage}` : message);
-      onGoPolicies();
+    if (completedPurchases.length > 0) {
+      const warning = failedMessage
+        ? `Часть заказов не удалось оформить. Оставшиеся товары находятся в корзине. ${failedMessage}`
+        : undefined;
+      setCheckoutCompletion({ purchases: completedPurchases, ...(warning ? { warning } : {}) });
+      if (warning) push('Оформление выполнено частично', warning);
     } else if (failedMessage) {
       push('Ошибка оформления', failedMessage);
     }
@@ -214,6 +229,17 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
 
   function handleCartAction(action: Promise<void>) {
     void action.catch((error: unknown) => push('Не удалось обновить корзину', getApiErrorMessage(error)));
+  }
+
+  if (checkoutCompletion) {
+    return (
+      <CheckoutConfirmation
+        purchases={checkoutCompletion.purchases}
+        warning={checkoutCompletion.warning}
+        onGoCatalog={onGoCatalog}
+        onGoPolicies={onGoPolicies}
+      />
+    );
   }
 
   if (cartLoading && items.length === 0) {
@@ -261,14 +287,6 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
           Товаров: {items.reduce((sum, item) => sum + item.quantity, 0)}
         </span>
       </div>
-
-      <ValueNarrativePanel
-        cartId={cartId}
-        itemCount={items.length}
-        itemsKey={itemsKey}
-        offerNarrative={offerNarrative}
-        onGoCatalog={onGoCatalog}
-      />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
@@ -417,6 +435,35 @@ export function CartView({ onGoCatalog, onGoPolicies }: { onGoCatalog: () => voi
                   ) : (
                     <p id="checkout-customer-contact-help" className="mt-1.5 text-xs text-slate-400">
                       Укажите контакт для связи по заказу.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="checkout-personal-data-consent" className="flex cursor-pointer items-start gap-2.5 text-xs font-medium leading-relaxed text-slate-700">
+                    <input
+                      id="checkout-personal-data-consent"
+                      name="personalDataConsent"
+                      type="checkbox"
+                      required
+                      checked={personalDataConsent}
+                      onChange={(event) => {
+                        setPersonalDataConsent(event.currentTarget.checked);
+                        setCustomerErrors((current) => ({ ...current, personalDataConsent: undefined }));
+                      }}
+                      aria-invalid={Boolean(customerErrors.personalDataConsent)}
+                      aria-describedby={customerErrors.personalDataConsent ? 'checkout-consent-error' : 'checkout-consent-help'}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#3860BA]"
+                    />
+                    <span>Я согласен на обработку персональных данных.</span>
+                  </label>
+                  {customerErrors.personalDataConsent ? (
+                    <p id="checkout-consent-error" role="alert" className="mt-1.5 text-xs font-semibold text-red-700">
+                      {customerErrors.personalDataConsent}
+                    </p>
+                  ) : (
+                    <p id="checkout-consent-help" className="mt-1.5 pl-6 text-xs text-slate-400">
+                      Подтвердите согласие, чтобы продолжить оформление.
                     </p>
                   )}
                 </div>
