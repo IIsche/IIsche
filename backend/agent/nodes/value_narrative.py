@@ -5,6 +5,11 @@ LLM пишет только текст. Черновик проходит три
 существуют, ``honest_exclusions`` совпадают со множеством исключений фактов, а
 числа в тексте присутствуют среди допустимых. Как в ``explain_coverage`` — до
 ``MAX_LLM_ATTEMPTS`` попыток, фолбэк только после 2 провалов.
+
+``why_it_matters`` ограничен ``MAX_WHY_ITEMS`` (3) пунктами: приоритет отдаётся
+сценариям, чей ``risk_code`` пересекается с ``product.risk_factors``; остальные
+добираются в порядке ``value_facts.scenarios``. Hard-cap применяется и к
+LLM-черновику, и к детерминированному фолбэку.
 """
 
 from __future__ import annotations
@@ -32,6 +37,9 @@ from backend.agent.validators import validate_numbers
 
 logger = logging.getLogger(__name__)
 
+#: максимум пунктов why_it_matters — 2–3 самых релевантных (hotfix).
+MAX_WHY_ITEMS = 3
+
 
 def _internal_error(state: AgentState, exc: Exception, where: str) -> dict:
     """Контрактный ответ-ошибка для try/except в узле («герметичность»)."""
@@ -57,6 +65,25 @@ def _result(req: Any, narrative: ValueNarrative, *, llm_used: bool) -> dict:
     }
 
 
+def _top_scenarios(req: Any, limit: int = MAX_WHY_ITEMS) -> list[Any]:
+    """Сценарии, релевантные рискам товара, первыми; остальные — следом.
+
+    Релевантность = пересечение ``risk_code`` сценария с
+    ``product.risk_factors``. Возвращает не более ``limit`` сценариев.
+    Если у товара нет ``risk_factors`` (или список пуст) — порядок как в
+    ``value_facts.scenarios``.
+    """
+    facts = req.value_facts
+    risks = set(getattr(req.product, "risk_factors", None) or [])
+    if risks:
+        relevant = [s for s in facts.scenarios if s.risk_code in risks]
+        other = [s for s in facts.scenarios if s.risk_code not in risks]
+        ordered = relevant + other
+    else:
+        ordered = list(facts.scenarios)
+    return ordered[:limit]
+
+
 def _scenario_prompt(req: Any) -> str:
     facts = req.value_facts
     lines = "\n".join(
@@ -75,12 +102,22 @@ def _exclusion_prompt(req: Any) -> str:
     return lines or "- (нет исключений)"
 
 
+def _risk_hint(req: Any) -> str:
+    """Строка «Риски товара: ...» для промпта — помогает LLM выбрать
+    релевантные пункты для why_it_matters."""
+    risks = list(getattr(req.product, "risk_factors", None) or [])
+    if not risks:
+        return ""
+    return f"Риски товара (по убыванию важности): {', '.join(risks)}.\n"
+
+
 def _draft_with_llm(model: Any, req: Any, problem_hint: str | None) -> Any | None:
     """Запрашивает у LLM черновик; problem_hint добавляется при повторе."""
     facts = req.value_facts
     user_prompt = (
         f"Товар: {req.product.name} ({req.product.category or 'без категории'}), "
         f"цена {req.product.price} ₽.\n"
+        f"{_risk_hint(req)}"
         f"Страховой продукт: {req.insurance_product.name}, "
         f"версия условий {req.insurance_product.terms_version or '-'}.\n"
         f"Премия: {facts.premium_rub} ₽, страховая сумма: "
@@ -89,8 +126,9 @@ def _draft_with_llm(model: Any, req: Any, problem_hint: str | None) -> Any | Non
         f"{_scenario_prompt(req)}\n"
         f"Исключения (включи ВСЕ в honest_exclusions):\n"
         f"{_exclusion_prompt(req)}\n\n"
-        "Сформулируй headline (одно предложение), why_it_matters (2–4 пункта, "
-        "каждый с clause_id), scenarios (title + text, каждое с clause_id) и "
+        f"Сформулируй headline (одно предложение), why_it_matters (2–{MAX_WHY_ITEMS} "
+        "пункта, каждый с clause_id; выбирай самые значимые для товара риски), "
+        "scenarios (title + text, каждое с clause_id) и "
         "honest_exclusions (ВСЕ исключения выше, с clause_id). "
         "Используй ТОЛЬКО числа из сценариев. Не выдумывай условий."
     )
@@ -146,7 +184,12 @@ def _validate_draft(
 def _assemble(
     req: Any, draft: ValueNarrativeDraft, scenario_by_clause: dict[str, Any]
 ) -> ValueNarrative:
-    """Собирает контрактный ValueNarrative: суммы берутся из value_facts."""
+    """Собирает контрактный ValueNarrative: суммы берутся из value_facts.
+
+    ``why_it_matters`` жёстко ограничивается ``MAX_WHY_ITEMS`` пунктами — даже
+    если LLM проигнорировала промпт. Остальные поля (``scenarios``,
+    ``honest_exclusions``) не обрезаются.
+    """
     facts = req.value_facts
     scenarios: list[NarrativeScenario] = []
     for scenario in draft.scenarios:
@@ -164,9 +207,11 @@ def _assemble(
         NarrativeExclusion(text=item.text, clause_id=item.clause_id)
         for item in draft.honest_exclusions
     ]
+    # Hard-cap: не больше MAX_WHY_ITEMS пунктов (LLM могла вернуть больше).
+    capped_why = draft.why_it_matters[:MAX_WHY_ITEMS]
     clause_ids = list(
         dict.fromkeys(
-            [point.clause_id for point in draft.why_it_matters]
+            [point.clause_id for point in capped_why]
             + [scenario.clause_id for scenario in draft.scenarios]
             + [item.clause_id for item in draft.honest_exclusions]
         )
@@ -175,7 +220,7 @@ def _assemble(
         headline=draft.headline,
         why_it_matters=[
             NarrativePoint(text=point.text, clause_id=point.clause_id)
-            for point in draft.why_it_matters
+            for point in capped_why
         ],
         scenarios=scenarios,
         honest_exclusions=exclusions,
@@ -225,7 +270,11 @@ def _llm_narrative(
 
 
 def _fallback_narrative(req: Any) -> ValueNarrative:
-    """Детерминированный шаблон: корректный по построению (числа без LLM)."""
+    """Детерминированный шаблон: корректный по построению (числа без LLM).
+
+    ``why_it_matters`` — не больше ``MAX_WHY_ITEMS`` пунктов: берутся сценарии,
+    релевантные рискам товара, остальные добираются в порядке фактов.
+    """
     facts = req.value_facts
     why = [
         NarrativePoint(
@@ -235,7 +284,7 @@ def _fallback_narrative(req: Any) -> ValueNarrative:
             ),
             clause_id=scenario.clause_id,
         )
-        for scenario in facts.scenarios
+        for scenario in _top_scenarios(req, limit=MAX_WHY_ITEMS)
     ]
     scenarios = [
         NarrativeScenario(
